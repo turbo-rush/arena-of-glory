@@ -23,6 +23,7 @@ export default function App() {
   const [selectedMatchDuration, setSelectedMatchDuration] = useState<300 | 600>(300)
   const [matchEndsAt, setMatchEndsAt] = useState(0)
   const [matchSecondsLeft, setMatchSecondsLeft] = useState(0)
+  const [networkLatency, setNetworkLatency] = useState<number | null>(null)
   const transportRef = useRef<DuelWebSocketTransport | null>(null)
   const shotSequenceRef = useRef(0)
   const onlineModeRef = useRef(false)
@@ -43,6 +44,11 @@ export default function App() {
   }, [])
 
   useEffect(() => () => transportRef.current?.suspend(), [])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNetworkLatency(transportRef.current?.roundTripMs ?? null), 500)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     if (!matchEndsAt) { setMatchSecondsLeft(0); return }
@@ -194,7 +200,7 @@ export default function App() {
       setDisplayName(auth.displayName)
       const room = await createDuelRoom(auth.ticket)
       const url = new URL(room.websocketUrl)
-      url.searchParams.set('name', displayName.trim().slice(0, 20) || 'PLAYER')
+      url.searchParams.set('name', auth.displayName.trim().slice(0, 20) || 'PLAYER')
       const botUsername = import.meta.env.VITE_TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, '')
       const invite = botUsername
         ? new URL(`https://t.me/${botUsername}?startapp=room_${room.roomCode}`)
@@ -272,6 +278,7 @@ export default function App() {
     setMyPlayerId('')
     setRoomPhase('idle')
     setMatchEndsAt(0)
+    setNetworkLatency(null)
     setRoomError('')
   }
 
@@ -309,7 +316,14 @@ export default function App() {
       <div className="vignette" />
       <header className="topbar">
         <div className="brand"><span className="brand-mark">A</span><div><b>ARENA <i>OF</i> GLORY</b><small>ROOFTOP COMBAT // SECTOR 07</small></div></div>
-        <div className="match-tag"><span className="live-dot" /> {matchEndsAt > 0 ? timerLabel : `${selectedMatchDuration / 60}:00 MATCH`} <strong>{state.roundsWon} : {state.roundsLost}</strong></div>
+        <div className="topbar-right">
+          {roomPhase !== 'idle' && <div className={`network-tag ${roomPhase === 'connecting' ? 'is-connecting' : networkLatency === null ? 'is-syncing' : networkLatency < 90 ? 'is-good' : networkLatency < 180 ? 'is-fair' : 'is-poor'}`} title="Задержка измеряется heartbeat-пакетами до игрового сервера">
+            <span className="network-dot" />
+            <span>{roomPhase === 'connecting' ? 'RECONNECTING' : networkLatency === null ? 'SYNCING' : `${networkLatency} MS`}</span>
+            <small>{networkLatency === null ? 'NETWORK' : networkLatency < 90 ? 'GOOD' : networkLatency < 180 ? 'FAIR' : 'HIGH PING'}</small>
+          </div>}
+          <div className="match-tag"><span className="live-dot" /> {matchEndsAt > 0 ? timerLabel : `${selectedMatchDuration / 60}:00 MATCH`} <strong>{state.roundsWon} : {state.roundsLost}</strong></div>
+        </div>
       </header>
 
       <section className="hud">
