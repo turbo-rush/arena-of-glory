@@ -68,6 +68,51 @@ const MAGAZINES: AmmoState = { pistol: 12, rifle: 30, shotgun: 6, sniper: 5 }
 const RESERVES: AmmoState = { pistol: 48, rifle: 120, shotgun: 30, sniper: 20 }
 type Player = { id: string; name: string; ready: boolean; socket: WebSocket | null; resumeToken: string; slot: 1 | 2; x: number; z: number; yaw: number; pitch: number; health: number; roundWins: number; shotTimes: Partial<Record<WeaponId, number>>; lastShotId: number; lastInputSeq: number; lastInputAt: number; weapon: WeaponId; ammo: AmmoState; reserve: AmmoState; reloadUntil: number }
 
+type ArenaBox = { minX: number; minY: number; minZ: number; maxX: number; maxY: number; maxZ: number }
+
+// World-space bounds for the four rooftop HVAC units. Keep these aligned with
+// RooftopArena.addEquipment so cover blocks server-validated shots as well.
+const ARENA_COVER: ArenaBox[] = [
+  { minX: -8.65, minY: 0, minZ: 2.45, maxX: -5.55, maxY: 1.55, maxZ: 4.55 },
+  { minX: 4.55, minY: 0, minZ: 12.75, maxX: 7.65, maxY: 1.55, maxZ: 14.85 },
+  { minX: -7.55, minY: 0, minZ: -18.85, maxX: -4.45, maxY: 1.55, maxZ: -16.75 },
+  { minX: 4.45, minY: 0, minZ: -26.25, maxX: 7.55, maxY: 1.55, maxZ: -24.15 },
+]
+
+function rayBoxDistance(origin: [number, number, number], direction: [number, number, number], box: ArenaBox): number | null {
+  let near = 0
+  let far = Number.POSITIVE_INFINITY
+  const mins = [box.minX, box.minY, box.minZ]
+  const maxs = [box.maxX, box.maxY, box.maxZ]
+  for (let axis = 0; axis < 3; axis++) {
+    const o = origin[axis]
+    const d = direction[axis]
+    if (Math.abs(d) < 1e-8) {
+      if (o < mins[axis] || o > maxs[axis]) return null
+      continue
+    }
+    const first = (mins[axis] - o) / d
+    const second = (maxs[axis] - o) / d
+    near = Math.max(near, Math.min(first, second))
+    far = Math.min(far, Math.max(first, second))
+    if (far < near) return null
+  }
+  return far >= 0 ? Math.max(0, near) : null
+}
+
+function raySphereDistance(origin: [number, number, number], direction: [number, number, number], center: [number, number, number], radius: number): number | null {
+  const ox = origin[0] - center[0]
+  const oy = origin[1] - center[1]
+  const oz = origin[2] - center[2]
+  const b = ox * direction[0] + oy * direction[1] + oz * direction[2]
+  const c = ox * ox + oy * oy + oz * oz - radius * radius
+  const discriminant = b * b - c
+  if (discriminant < 0) return null
+  const near = -b - Math.sqrt(discriminant)
+  const far = -b + Math.sqrt(discriminant)
+  return near >= 0 ? near : far >= 0 ? far : null
+}
+
 export class DuelRoom {
   private players = new Map<string, Player>()
   private phase: "waiting" | "ready" | "fighting" | "round_break" | "finished" = "waiting"
@@ -250,14 +295,10 @@ export class DuelRoom {
         if (this.phase !== "fighting") break
         const weapon = message.weapon
         const shotId = message.shotId
-        const aimYaw = message.aimYaw
-        const aimPitch = message.aimPitch
         const cooldowns: Record<WeaponId, number> = { pistol: 220, rifle: 115, shotgun: 650, sniper: 850 }
         if (!["pistol", "rifle", "shotgun", "sniper"].includes(String(weapon)) ||
-            !Number.isSafeInteger(shotId) || Number(shotId) <= player.lastShotId ||
-            typeof aimYaw !== "number" || !Number.isFinite(aimYaw) ||
-            typeof aimPitch !== "number" || !Number.isFinite(aimPitch) || Math.abs(aimPitch) > Math.PI / 2) {
-          socket.send(JSON.stringify({ type: "shot_result", shotId: Number.isSafeInteger(shotId) ? shotId : 0, shooterId: player.id, hitPlayerId: null, hitZone: null, damage: 0, targetHealth: null, accepted: false }))
+            !Number.isSafeInteger(shotId) || Number(shotId) <= player.lastShotId) {
+          socket.send(JSON.stringify({ type: "shot_result", shotId: Number.isSafeInteger(shotId) ? Number(shotId) : 0, shooterId: player.id, hitPlayerId: null, hitZone: null, damage: 0, targetHealth: null, accepted: false }))
           break
         }
         const typedWeapon = weapon as WeaponId
@@ -267,40 +308,59 @@ export class DuelRoom {
           socket.send(JSON.stringify({ type: "shot_result", shotId: Number(shotId), shooterId: player.id, hitPlayerId: null, hitZone: null, damage: 0, targetHealth: null, accepted: false }))
           break
         }
+
+        // Aim is taken only from the latest server-validated movement snapshot.
+        // Client-supplied fire angles are intentionally ignored to prevent aim spoofing.
         player.shotTimes[typedWeapon] = now
         player.lastShotId = Number(shotId)
         player.ammo[typedWeapon] = Math.max(0, player.ammo[typedWeapon] - 1)
         const attachment = socket.deserializeAttachment() as Record<string, unknown> | null
         socket.serializeAttachment({ ...(attachment ?? {}), shotTimes: player.shotTimes, lastShotId: player.lastShotId, ammo: player.ammo, reserve: player.reserve, weapon: player.weapon, reloadUntil: player.reloadUntil, x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch })
         socket.send(JSON.stringify({ type: "loadout_update", weapon: player.weapon, ammo: player.ammo[player.weapon], reserveAmmo: player.reserve[player.weapon], reloading: false }))
+
         const target = [...this.players.values()].find(candidate => candidate.id !== player.id)
         let damage = 0
         let hitZone: "head" | "body" | null = null
         if (target && target.health > 0) {
-          const shooterZ = player.slot === 1 ? 7 + player.z : -20 - player.z
-          const targetZ = player.slot === 1 ? -20 - target.z : 7 + target.z
-          const dx = target.x - player.x
-          const dz = targetZ - shooterZ
-          const directionX = Math.sin(aimYaw as number)
-          const directionZ = Math.cos(aimYaw as number) * (player.slot === 1 ? 1 : -1)
-          const along = dx * directionX + dz * directionZ
-          const perpendicular = Math.abs(dx * directionZ - dz * directionX)
+          const shooterWorldZ = player.slot === 1 ? 7 + player.z : -20 - player.z
+          const targetWorldZ = target.slot === 1 ? 7 + target.z : -20 - target.z
+          const pitch = Math.max(-0.65, Math.min(0.65, player.pitch))
+          const horizontal = Math.cos(pitch)
+          const direction: [number, number, number] = [
+            Math.sin(player.yaw) * horizontal,
+            Math.sin(pitch),
+            Math.cos(player.yaw) * horizontal * (player.slot === 1 ? 1 : -1),
+          ]
+          const origin: [number, number, number] = [player.x, 1.42, shooterWorldZ]
           const range = typedWeapon === "sniper" ? 90 : typedWeapon === "rifle" ? 65 : typedWeapon === "shotgun" ? 22 : 48
-          const pitchError = Math.abs(aimPitch as number)
-          if (along > 0 && along <= range && perpendicular < (typedWeapon === "shotgun" ? 1.15 : .72) && pitchError < .42) {
-            hitZone = (aimPitch as number) > .025 ? "head" : "body"
-            const baseDamage: Record<WeaponId, number> = { pistol: 18, rifle: 12, shotgun: 28, sniper: 48 }
-            damage = hitZone === "head" ? Math.round(baseDamage[typedWeapon] * (typedWeapon === "sniper" ? 2.5 : typedWeapon === "pistol" ? 2.2 : typedWeapon === "rifle" ? 1.8 : 1.25)) : baseDamage[typedWeapon]
-            target.health = Math.max(0, target.health - damage)
-            const targetAttachment = target.socket?.deserializeAttachment() as Record<string, unknown> | null
-            if (target.socket) target.socket.serializeAttachment({ ...(targetAttachment ?? {}), health: target.health })
-            else await this.persistDisconnectedPlayer(target)
-            target.socket?.send(JSON.stringify({ type: "health_update", health: target.health, damage, hitZone, shooterId: player.id }))
-            if (target.health === 0) await this.finishRound(player)
+          const bodyHit = raySphereDistance(origin, direction, [target.x, 1.16, targetWorldZ], 0.68)
+          const headHit = raySphereDistance(origin, direction, [target.x, 1.84, targetWorldZ], 0.32)
+          const candidates = [
+            ...(bodyHit !== null ? [{ distance: bodyHit, zone: "body" as const }] : []),
+            ...(headHit !== null ? [{ distance: headHit, zone: "head" as const }] : []),
+          ].filter(hit => hit.distance <= range).sort((a, b) => a.distance - b.distance)
+          const firstHit = candidates[0]
+          if (firstHit) {
+            const blocked = ARENA_COVER.some(box => {
+              const distance = rayBoxDistance(origin, direction, box)
+              return distance !== null && distance < firstHit.distance - 0.08
+            })
+            if (!blocked) {
+              hitZone = firstHit.zone
+              const baseDamage: Record<WeaponId, number> = { pistol: 18, rifle: 12, shotgun: 28, sniper: 48 }
+              const multiplier: Record<WeaponId, number> = { pistol: 2.2, rifle: 1.8, shotgun: 1.25, sniper: 2.5 }
+              damage = hitZone === "head" ? Math.round(baseDamage[typedWeapon] * multiplier[typedWeapon]) : baseDamage[typedWeapon]
+              target.health = Math.max(0, target.health - damage)
+              const targetAttachment = target.socket?.deserializeAttachment() as Record<string, unknown> | null
+              if (target.socket) target.socket.serializeAttachment({ ...(targetAttachment ?? {}), health: target.health })
+              else await this.persistDisconnectedPlayer(target)
+              target.socket?.send(JSON.stringify({ type: "health_update", health: target.health, damage, hitZone, shooterId: player.id }))
+              if (target.health === 0) await this.finishRound(player)
+            }
           }
         }
         socket.send(JSON.stringify({ type: "shot_result", shotId: Number(shotId), shooterId: player.id, hitPlayerId: damage > 0 && target ? target.id : null, hitZone, damage, targetHealth: damage > 0 && target ? target.health : null, accepted: true }))
-        this.broadcast({ ...message, hit: damage > 0 }, socket)
+        this.broadcast({ type: "fire", shotId: Number(shotId), weapon: typedWeapon, aimYaw: player.yaw, aimPitch: player.pitch, hit: damage > 0 }, socket)
         break
       }
       case "reload": {
