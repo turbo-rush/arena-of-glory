@@ -1,6 +1,67 @@
 export interface Env {
   DUEL_ROOMS: DurableObjectNamespace
+  TELEGRAM_BOT_TOKEN?: string
 }
+
+type TelegramIdentity = { userId: string; displayName: string; exp: number }
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let binary = ""
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "")
+}
+function base64UrlToBytes(value: string): Uint8Array {
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/")
+  const binary = atob(base64 + "=".repeat((4 - base64.length % 4) % 4))
+  return Uint8Array.from(binary, char => char.charCodeAt(0))
+}
+async function telegramSigningKey(botToken: string): Promise<CryptoKey> {
+  const encoder = new TextEncoder()
+  const baseKey = await crypto.subtle.importKey("raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"])
+  const secret = await crypto.subtle.sign("HMAC", baseKey, encoder.encode(botToken))
+  return crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"])
+}
+async function verifyTelegramInitData(initData: string, botToken: string): Promise<{ userId: string; displayName: string } | null> {
+  if (!initData || initData.length > 8192) return null
+  const params = new URLSearchParams(initData)
+  const suppliedHash = params.get("hash") ?? ""
+  const authDate = Number(params.get("auth_date"))
+  const userRaw = params.get("user")
+  if (!/^[a-f0-9]{64}$/i.test(suppliedHash) || !Number.isFinite(authDate) || Date.now() / 1000 - authDate > 86400 || authDate - Date.now() / 1000 > 60 || !userRaw) return null
+  params.delete("hash")
+  const dataCheckString = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => key + "=" + value).join("\n")
+  const key = await telegramSigningKey(botToken)
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(dataCheckString)))
+  const expected = [...signature].map(byte => byte.toString(16).padStart(2, "0")).join("")
+  let mismatch = expected.length ^ suppliedHash.length
+  for (let i = 0; i < Math.min(expected.length, suppliedHash.length); i++) mismatch |= expected.charCodeAt(i) ^ suppliedHash.toLowerCase().charCodeAt(i)
+  if (mismatch !== 0) return null
+  try {
+    const user = JSON.parse(userRaw) as { id?: number; first_name?: string; last_name?: string; username?: string }
+    if (!Number.isSafeInteger(user.id) || Number(user.id) <= 0) return null
+    const displayName = [user.first_name, user.last_name].filter(Boolean).join(" ").slice(0, 20) || user.username?.slice(0, 20) || "PLAYER"
+    return { userId: String(user.id), displayName }
+  } catch { return null }
+}
+async function issueTelegramTicket(identity: { userId: string; displayName: string }, botToken: string): Promise<string> {
+  const payload = bytesToBase64Url(new TextEncoder().encode(JSON.stringify({ ...identity, exp: Math.floor(Date.now() / 1000) + 600 })))
+  const key = await telegramSigningKey(botToken)
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload))
+  return payload + "." + bytesToBase64Url(new Uint8Array(signature))
+}
+async function verifyTelegramTicket(ticket: string, botToken: string): Promise<TelegramIdentity | null> {
+  if (!ticket || ticket.length > 2048) return null
+  const [payload, signature, extra] = ticket.split(".")
+  if (!payload || !signature || extra) return null
+  try {
+    const key = await telegramSigningKey(botToken)
+    const valid = await crypto.subtle.verify("HMAC", key, base64UrlToBytes(signature), new TextEncoder().encode(payload))
+    if (!valid) return null
+    const identity = JSON.parse(new TextDecoder().decode(base64UrlToBytes(payload))) as TelegramIdentity
+    if (!identity.userId || typeof identity.userId !== "string" || !identity.exp || identity.exp < Date.now() / 1000 || typeof identity.displayName !== "string") return null
+    return identity
+  } catch { return null }
+}
+
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -32,7 +93,22 @@ export default {
       "access-control-allow-headers": "content-type",
       "access-control-max-age": "86400",
     } })
+    if (url.pathname === "/api/auth/telegram" && request.method === "POST") {
+      if (!env.TELEGRAM_BOT_TOKEN) return json({ error: "telegram_auth_not_configured" }, 503)
+      let body: { initData?: unknown }
+      try { body = await request.json() as { initData?: unknown } } catch { return json({ error: "invalid_request" }, 400) }
+      if (typeof body.initData !== "string") return json({ error: "missing_init_data" }, 400)
+      const identity = await verifyTelegramInitData(body.initData, env.TELEGRAM_BOT_TOKEN)
+      if (!identity) return json({ error: "telegram_auth_invalid", message: "Open the game inside Telegram and try again." }, 401)
+      const ticket = await issueTelegramTicket(identity, env.TELEGRAM_BOT_TOKEN)
+      return json({ ticket, userId: identity.userId, displayName: identity.displayName, expiresIn: 600 })
+    }
+
     if (url.pathname === "/api/rooms" && request.method === "POST") {
+      if (!env.TELEGRAM_BOT_TOKEN) return json({ error: "telegram_auth_not_configured" }, 503)
+      const ticket = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "")
+      const identity = await verifyTelegramTicket(ticket, env.TELEGRAM_BOT_TOKEN)
+      if (!identity) return json({ error: "telegram_auth_required", message: "Telegram identity verification is required." }, 401)
       let code = ""
       let stub: DurableObjectStub | undefined
       for (let attempt = 0; attempt < 5; attempt++) {
@@ -50,10 +126,14 @@ export default {
 
     const match = url.pathname.match(/^\/api\/rooms\/([A-HJ-NP-Z2-9]{6})\/ws$/)
     if (match && request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
+      if (!env.TELEGRAM_BOT_TOKEN) return json({ error: "telegram_auth_not_configured" }, 503)
+      const identity = await verifyTelegramTicket(url.searchParams.get("auth") ?? "", env.TELEGRAM_BOT_TOKEN)
+      if (!identity) return json({ error: "telegram_auth_required", message: "Open the game inside Telegram to join this duel." }, 401)
       const id = env.DUEL_ROOMS.idFromName(match[1])
       const target = new URL("https://duel.internal/ws")
       target.searchParams.set("roomCode", match[1])
-      target.searchParams.set("name", url.searchParams.get("name") ?? "PLAYER")
+      target.searchParams.set("name", identity.displayName)
+      target.searchParams.set("telegramUserId", identity.userId)
       const resumeToken = url.searchParams.get("resumeToken")
       if (resumeToken) target.searchParams.set("resumeToken", resumeToken)
       return env.DUEL_ROOMS.get(id).fetch(new Request(target.toString(), request))
@@ -66,7 +146,7 @@ type WeaponId = "pistol" | "rifle" | "shotgun" | "sniper"
 type AmmoState = Record<WeaponId, number>
 const MAGAZINES: AmmoState = { pistol: 12, rifle: 30, shotgun: 6, sniper: 5 }
 const RESERVES: AmmoState = { pistol: 48, rifle: 120, shotgun: 30, sniper: 20 }
-type Player = { id: string; name: string; ready: boolean; socket: WebSocket | null; resumeToken: string; slot: 1 | 2; x: number; z: number; yaw: number; pitch: number; health: number; roundWins: number; shotTimes: Partial<Record<WeaponId, number>>; lastShotId: number; lastInputSeq: number; lastInputAt: number; weapon: WeaponId; ammo: AmmoState; reserve: AmmoState; reloadUntil: number }
+type Player = { id: string; telegramUserId: string; name: string; ready: boolean; socket: WebSocket | null; resumeToken: string; slot: 1 | 2; x: number; z: number; yaw: number; pitch: number; health: number; roundWins: number; shotTimes: Partial<Record<WeaponId, number>>; lastShotId: number; lastInputSeq: number; lastInputAt: number; weapon: WeaponId; ammo: AmmoState; reserve: AmmoState; reloadUntil: number }
 
 type ArenaBox = { minX: number; minY: number; minZ: number; maxX: number; maxY: number; maxZ: number }
 
@@ -141,6 +221,7 @@ export class DuelRoom {
       if (!created) return json({ error: "room_not_found" }, 404)
       this.roomCode = url.searchParams.get("roomCode") ?? ""
       const requestedToken = url.searchParams.get("resumeToken")
+      const telegramUserId = url.searchParams.get("telegramUserId") ?? ""
       let resumed: Record<string, any> | null = null
       if (requestedToken) {
         const saved = await this.state.storage.get<{ expiresAt: number; player: Record<string, any> }>("resume:" + requestedToken)
@@ -148,10 +229,13 @@ export class DuelRoom {
           await this.state.storage.delete("resume:" + requestedToken)
           return json({ error: "resume_expired", message: "The reconnect window has expired. Create or join a new room." }, 410)
         }
+        if (saved.player.telegramUserId !== telegramUserId) return json({ error: "resume_identity_mismatch" }, 403)
         resumed = saved.player
         await this.state.storage.delete("resume:" + requestedToken)
       } else if (this.players.size >= 2) {
         return json({ error: "room_full" }, 409)
+      } else if (!telegramUserId || [...this.players.values()].some(candidate => candidate.telegramUserId === telegramUserId)) {
+        return json({ error: "already_in_room", message: "This Telegram account is already connected to this room." }, 409)
       }
       const pair = new WebSocketPair()
       const client = pair[0]
@@ -176,9 +260,9 @@ export class DuelRoom {
         const resumeToken = crypto.randomUUID() + crypto.randomUUID()
         const ammo = { ...MAGAZINES }
         const reserve = { ...RESERVES }
-        player = { id: playerId, name, ready: false, socket: server, resumeToken, slot, x: 0, z: 2.3, yaw: Math.PI, pitch: 0, health: 200, roundWins: 0, shotTimes: {}, lastShotId: 0, lastInputSeq: 0, lastInputAt: Date.now(), weapon: "pistol", ammo, reserve, reloadUntil: 0 }
+        player = { id: playerId, telegramUserId, name, ready: false, socket: server, resumeToken, slot, x: 0, z: 2.3, yaw: Math.PI, pitch: 0, health: 200, roundWins: 0, shotTimes: {}, lastShotId: 0, lastInputSeq: 0, lastInputAt: Date.now(), weapon: "pistol", ammo, reserve, reloadUntil: 0 }
         this.players.set(playerId, player)
-        server.serializeAttachment({ playerId, name, slot, ready: false, x: 0, z: 2.3, yaw: Math.PI, pitch: 0, health: 200, roundWins: 0, shotTimes: {}, lastShotId: 0, lastInputSeq: 0, lastInputAt: Date.now(), weapon: "pistol", ammo, reserve, reloadUntil: 0, resumeToken })
+        server.serializeAttachment({ playerId, telegramUserId, name, slot, ready: false, x: 0, z: 2.3, yaw: Math.PI, pitch: 0, health: 200, roundWins: 0, shotTimes: {}, lastShotId: 0, lastInputSeq: 0, lastInputAt: Date.now(), weapon: "pistol", ammo, reserve, reloadUntil: 0, resumeToken })
         server.send(JSON.stringify({ type: "welcome", playerId, roomCode: this.roomCode, slot, resumeToken, resumed: false }))
       }
       this.updatePhase()
@@ -409,6 +493,7 @@ export class DuelRoom {
       player = {
         ...attachment,
         id: attachment.playerId,
+        telegramUserId: attachment.telegramUserId ?? "",
         socket,
         resumeToken: attachment.resumeToken ?? crypto.randomUUID(),
         slot: attachment.slot === 2 ? 2 : 1,
@@ -480,6 +565,7 @@ export class DuelRoom {
       this.players.set(data.playerId, {
         ...data,
         id: data.playerId,
+        telegramUserId: String(data.telegramUserId ?? ""),
         socket: null,
         resumeToken: key.slice("resume:".length),
         slot: data.slot === 2 ? 2 : 1,
@@ -516,10 +602,11 @@ export class DuelRoom {
 
   private restorePlayers(): void {
     for (const socket of this.state.getWebSockets()) {
-      const attachment = socket.deserializeAttachment() as { playerId?: string; name?: string; slot?: 1 | 2; ready?: boolean; shotTimes?: Partial<Record<WeaponId, number>>; lastShotId?: number; lastInputSeq?: number; lastInputAt?: number; x?: number; z?: number; yaw?: number; pitch?: number; health?: number; roundWins?: number; weapon?: WeaponId; ammo?: AmmoState; reserve?: AmmoState; reloadUntil?: number; resumeToken?: string } | null
+      const attachment = socket.deserializeAttachment() as { playerId?: string; telegramUserId?: string; name?: string; slot?: 1 | 2; ready?: boolean; shotTimes?: Partial<Record<WeaponId, number>>; lastShotId?: number; lastInputSeq?: number; lastInputAt?: number; x?: number; z?: number; yaw?: number; pitch?: number; health?: number; roundWins?: number; weapon?: WeaponId; ammo?: AmmoState; reserve?: AmmoState; reloadUntil?: number; resumeToken?: string } | null
       if (!attachment?.playerId || this.players.has(attachment.playerId)) continue
       this.players.set(attachment.playerId, {
         id: attachment.playerId,
+        telegramUserId: attachment.telegramUserId ?? "",
         name: attachment.name ?? "PLAYER",
         ready: attachment.ready === true,
         socket,
