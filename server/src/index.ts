@@ -79,7 +79,7 @@ function json(data: unknown, status = 200): Response {
       "cache-control": "no-store",
       "access-control-allow-origin": "*",
       "access-control-allow-methods": "GET, POST, OPTIONS",
-      "access-control-allow-headers": "content-type",
+      "access-control-allow-headers": "content-type, authorization",
     },
   })
 }
@@ -90,7 +90,7 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: {
       "access-control-allow-origin": "*",
       "access-control-allow-methods": "GET, POST, OPTIONS",
-      "access-control-allow-headers": "content-type",
+      "access-control-allow-headers": "content-type, authorization",
       "access-control-max-age": "86400",
     } })
     if (url.pathname === "/api/auth/telegram" && request.method === "POST") {
@@ -180,6 +180,13 @@ function rayBoxDistance(origin: [number, number, number], direction: [number, nu
   return far >= 0 ? Math.max(0, near) : null
 }
 
+function isInsideCover(x: number, worldZ: number, radius = 0.42): boolean {
+  return ARENA_COVER.some(box =>
+    x > box.minX - radius && x < box.maxX + radius &&
+    worldZ > box.minZ - radius && worldZ < box.maxZ + radius
+  )
+}
+
 function raySphereDistance(origin: [number, number, number], direction: [number, number, number], center: [number, number, number], radius: number): number | null {
   const ox = origin[0] - center[0]
   const oy = origin[1] - center[1]
@@ -260,9 +267,9 @@ export class DuelRoom {
         const resumeToken = crypto.randomUUID() + crypto.randomUUID()
         const ammo = { ...MAGAZINES }
         const reserve = { ...RESERVES }
-        player = { id: playerId, telegramUserId, name, ready: false, socket: server, resumeToken, slot, x: 0, z: 2.3, yaw: Math.PI, pitch: 0, health: 200, roundWins: 0, shotTimes: {}, lastShotId: 0, lastInputSeq: 0, lastInputAt: Date.now(), weapon: "pistol", ammo, reserve, reloadUntil: 0 }
+        player = { id: playerId, telegramUserId, name, ready: false, socket: server, resumeToken, slot, x: 0, z: 5.3, yaw: Math.PI, pitch: 0, health: 200, roundWins: 0, shotTimes: {}, lastShotId: 0, lastInputSeq: 0, lastInputAt: Date.now(), weapon: "pistol", ammo, reserve, reloadUntil: 0 }
         this.players.set(playerId, player)
-        server.serializeAttachment({ playerId, telegramUserId, name, slot, ready: false, x: 0, z: 2.3, yaw: Math.PI, pitch: 0, health: 200, roundWins: 0, shotTimes: {}, lastShotId: 0, lastInputSeq: 0, lastInputAt: Date.now(), weapon: "pistol", ammo, reserve, reloadUntil: 0, resumeToken })
+        server.serializeAttachment({ playerId, telegramUserId, name, slot, ready: false, x: 0, z: 5.3, yaw: Math.PI, pitch: 0, health: 200, roundWins: 0, shotTimes: {}, lastShotId: 0, lastInputSeq: 0, lastInputAt: Date.now(), weapon: "pistol", ammo, reserve, reloadUntil: 0, resumeToken })
         server.send(JSON.stringify({ type: "welcome", playerId, roomCode: this.roomCode, slot, resumeToken, resumed: false }))
       }
       this.updatePhase()
@@ -359,6 +366,8 @@ export class DuelRoom {
         const deltaZ = Number(state.moveZ) - player.z
         const maxTravel = 5.8 * elapsed + 0.35
         if (Math.hypot(deltaX, deltaZ) > maxTravel) break
+        const candidateWorldZ = (player.slot === 1 ? 7 : -20) + Number(state.moveZ)
+        if (isInsideCover(Number(state.moveX), candidateWorldZ) && !isInsideCover(player.x, (player.slot === 1 ? 7 : -20) + player.z)) break
         player.lastInputAt = inputNow
         player.lastInputSeq = Number(state.seq)
         player.x = Number(state.moveX)
@@ -498,7 +507,7 @@ export class DuelRoom {
         resumeToken: attachment.resumeToken ?? crypto.randomUUID(),
         slot: attachment.slot === 2 ? 2 : 1,
         x: attachment.x ?? 0,
-        z: attachment.z ?? 2.3,
+        z: attachment.z ?? 5.3,
         yaw: attachment.yaw ?? Math.PI,
         pitch: attachment.pitch ?? 0,
         health: attachment.health ?? 200,
@@ -662,7 +671,7 @@ export class DuelRoom {
       player.reserve = { ...RESERVES }
       player.reloadUntil = 0
       const attachment = player.socket?.deserializeAttachment() as Record<string, unknown> | null
-      if (player.socket) player.socket.serializeAttachment({ ...(attachment ?? {}), ready: false, health: 200, x: 0, z: 2.3, yaw: Math.PI, pitch: 0, shotTimes: {}, weapon: player.weapon, ammo: player.ammo, reserve: player.reserve, reloadUntil: 0 })
+      if (player.socket) player.socket.serializeAttachment({ ...(attachment ?? {}), ready: false, health: 200, x: 0, z: 5.3, yaw: Math.PI, pitch: 0, shotTimes: {}, weapon: player.weapon, ammo: player.ammo, reserve: player.reserve, reloadUntil: 0 })
       else await this.persistDisconnectedPlayer(player)
     }
     this.broadcastRoomState()
