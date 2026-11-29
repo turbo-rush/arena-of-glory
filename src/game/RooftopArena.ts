@@ -43,6 +43,7 @@ export class RooftopArena {
   private remoteFireTimer = 0
   private remoteTarget = new THREE.Vector3(1.4, 0, -1.7)
   private remoteTargetYaw = Math.PI
+  private remoteInputSequence = 0
   private keys = new Set<string>()
   private touchKeys = new Set<string>()
   private clock = new THREE.Clock()
@@ -729,6 +730,7 @@ export class RooftopArena {
     this.onLocalSwitchWeapon = onLocalSwitchWeapon
     this.networkTimer = 0
     this.inputSequence = 0
+    this.remoteInputSequence = 0
     this.remoteTarget.set(this.enemy.position.x, this.enemy.position.y, this.enemy.position.z)
     this.remoteTargetYaw = this.enemy.rotation.y
     this.started = true
@@ -746,7 +748,8 @@ export class RooftopArena {
     this.started = false
   }
   applyRemoteInput(input: DuelInput) {
-    if (!this.onlineMode) return
+    if (!this.onlineMode || !Number.isSafeInteger(input.seq) || input.seq <= this.remoteInputSequence) return
+    this.remoteInputSequence = input.seq
     this.remoteTarget.x = THREE.MathUtils.clamp(input.moveX, -10.2, 10.2)
     this.remoteTarget.z = THREE.MathUtils.clamp(input.moveZ, -8.5, 10.2)
     this.remoteCrouched = input.crouched
@@ -769,13 +772,15 @@ export class RooftopArena {
     if (weapon !== this.remoteWeapon) this.applyRemoteWeaponSwitch(weapon)
     this.remoteReloadTimer = this.reloadDuration
   }
-  applyOnlineResume(health: number, phase: 'waiting' | 'ready' | 'fighting' | 'round_break' | 'finished', roundsWon: number, roundsLost: number, x?: number, z?: number, lastInputSeq?: number, opponentHealth?: number) {
+  applyOnlineResume(health: number, phase: 'waiting' | 'ready' | 'fighting' | 'round_break' | 'finished', roundsWon: number, roundsLost: number, x?: number, z?: number, lastInputSeq?: number, opponentHealth?: number, yaw?: number, pitch?: number) {
     if (!this.onlineMode) return
     this.health = THREE.MathUtils.clamp(health, 0, 100)
     if (Number.isFinite(opponentHealth)) this.enemyHealth = THREE.MathUtils.clamp(opponentHealth as number, 0, 100)
     if (Number.isFinite(lastInputSeq)) this.inputSequence = Math.max(0, Math.floor(lastInputSeq as number))
     if (Number.isFinite(x)) this.player.position.x = THREE.MathUtils.clamp(x as number, -10.2, 10.2)
     if (Number.isFinite(z)) this.player.position.z = THREE.MathUtils.clamp(z as number, -8.5, 10.2)
+    if (Number.isFinite(yaw)) this.lookYaw = yaw as number
+    if (Number.isFinite(pitch)) this.lookPitch = THREE.MathUtils.clamp(pitch as number, -0.65, 0.65)
     this.roundsWon = Math.max(0, roundsWon)
     this.roundsLost = Math.max(0, roundsLost)
     this.roundNumber = Math.max(1, this.roundsWon + this.roundsLost + 1)
