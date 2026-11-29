@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Crosshair, Shield, Zap, RotateCcw, Volume2, VolumeX } from 'lucide-react'
 import { RooftopArena, type GameState } from './game/RooftopArena'
-import { createDuelRoom, createDuelTransport, duelRoomWebSocketUrl } from './net/duelRooms'
+import { authenticateTelegram, createDuelRoom, createDuelTransport, duelRoomWebSocketUrl } from './net/duelRooms'
 import type { DuelWebSocketTransport, ServerDuelMessage } from './net/duelTransport'
 
 export default function App() {
@@ -55,6 +55,11 @@ export default function App() {
   useEffect(() => { gameRef.current?.setPlayerHero(selectedHero) }, [selectedHero])
 
   const connectToRoom = async (url: string, code: string) => {
+    const auth = await authenticateTelegram()
+    setDisplayName(auth.displayName)
+    const authenticatedUrl = new URL(url)
+    authenticatedUrl.searchParams.set('auth', auth.ticket)
+    url = authenticatedUrl.toString()
     transportRef.current?.close()
     gameRef.current?.stopOnline()
     onlineModeRef.current = false
@@ -185,7 +190,9 @@ export default function App() {
     try {
       setRoomError('')
       setRoomPhase('connecting')
-      const room = await createDuelRoom()
+      const auth = await authenticateTelegram()
+      setDisplayName(auth.displayName)
+      const room = await createDuelRoom(auth.ticket)
       const url = new URL(room.websocketUrl)
       url.searchParams.set('name', displayName.trim().slice(0, 20) || 'PLAYER')
       const botUsername = import.meta.env.VITE_TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, '')

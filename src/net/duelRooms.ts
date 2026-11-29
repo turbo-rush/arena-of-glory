@@ -12,8 +12,8 @@ function serverBaseUrl(): string {
 }
 
 /** Creates a private room on the Cloudflare room service. */
-export async function createDuelRoom(): Promise<CreatedDuelRoom> {
-  const response = await fetch(serverBaseUrl() + '/api/rooms', { method: 'POST' })
+export async function createDuelRoom(authTicket: string): Promise<CreatedDuelRoom> {
+  const response = await fetch(serverBaseUrl() + '/api/rooms', { method: 'POST', headers: { authorization: 'Bearer ' + authTicket } })
   if (!response.ok) throw new Error('Could not create a duel room')
   const data: unknown = await response.json()
   if (!data || typeof data !== 'object' ||
@@ -31,6 +31,16 @@ export function duelRoomWebSocketUrl(roomCode: string, displayName: string): str
   const url = new URL(serverBaseUrl() + '/api/rooms/' + code + '/ws')
   url.searchParams.set('name', displayName.trim().slice(0, 20) || 'PLAYER')
   return url.toString()
+}
+
+export async function authenticateTelegram(): Promise<{ ticket: string; displayName: string }> {
+  const telegram = (window as Window & { Telegram?: { WebApp?: { initData?: string } } }).Telegram?.WebApp
+  const initData = telegram?.initData ?? ''
+  if (!initData) throw new Error('Открой игру через Telegram, чтобы создать или присоединиться к онлайн-дуэли.')
+  const response = await fetch(serverBaseUrl() + '/api/auth/telegram', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ initData }) })
+  const data = await response.json() as { ticket?: string; displayName?: string; message?: string }
+  if (!response.ok || !data.ticket) throw new Error(data.message || 'Не удалось подтвердить аккаунт Telegram. Перезапусти Mini App.')
+  return { ticket: data.ticket, displayName: data.displayName || 'PLAYER' }
 }
 
 export function createDuelTransport(websocketUrl: string): DuelWebSocketTransport {
