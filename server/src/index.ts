@@ -322,8 +322,8 @@ export class DuelRoom {
         let damage = 0
         let hitZone: "head" | "body" | null = null
         if (target && target.health > 0) {
-          const shooterWorldZ = player.slot === 1 ? 7 + player.z : -20 - player.z
-          const targetWorldZ = target.slot === 1 ? 7 + target.z : -20 - target.z
+          const shooterWorldZ = player.slot === 1 ? 7 + player.z : -20 + player.z
+          const targetWorldZ = target.slot === 1 ? 7 + target.z : -20 + target.z
           const pitch = Math.max(-0.65, Math.min(0.65, player.pitch))
           const horizontal = Math.cos(pitch)
           const direction: [number, number, number] = [

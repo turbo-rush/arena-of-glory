@@ -955,7 +955,7 @@ export class RooftopArena {
     if (this.onlineMode) {
       this.recoil = this.weapon === 'sniper' ? 1.5 : this.weapon === 'shotgun' ? 1.25 : this.weapon === 'rifle' ? .72 : .9
       this.flash(this.player)
-      this.showTracer(false)
+      this.showAimTracer()
       const aimDirection = this.camera.getWorldDirection(new THREE.Vector3()).normalize()
       const aimYaw = Math.atan2(aimDirection.x, aimDirection.z)
       const aimPitch = Math.asin(THREE.MathUtils.clamp(aimDirection.y, -1, 1))
@@ -1038,6 +1038,20 @@ export class RooftopArena {
     return fighter.localToWorld(new THREE.Vector3(.46, 1.04, .35))
   }
 
+  private showAimTracer() {
+    if (this.tracer) { this.scene.remove(this.tracer); this.tracer.geometry.dispose(); (this.tracer.material as THREE.Material).dispose(); this.tracer = null }
+    const start = this.getMuzzleWorldPosition(this.player)
+    const direction = this.camera.getWorldDirection(new THREE.Vector3()).normalize()
+    const end = start.clone().addScaledVector(direction, this.weapon === 'sniper' ? 90 : this.weapon === 'rifle' ? 65 : 48)
+    const geometry = new THREE.BufferGeometry().setFromPoints([start, end])
+    const tracerColor = this.weapon === 'sniper' ? '#9fe8ff' : this.weapon === 'shotgun' ? '#ffb45f' : this.weapon === 'rifle' ? '#ffdf8a' : '#ffd18a'
+    const material = new THREE.LineBasicMaterial({ color: tracerColor, transparent: true, opacity: .9 })
+    this.tracer = new THREE.Line(geometry, material)
+    this.scene.add(this.tracer)
+    window.setTimeout(() => {
+      if (this.tracer) { this.scene.remove(this.tracer); this.tracer.geometry.dispose(); (this.tracer.material as THREE.Material).dispose(); this.tracer = null }
+    }, 110)
+  }
   private showTracer(hit: boolean) {
     if (this.tracer) { this.scene.remove(this.tracer); this.tracer.geometry.dispose(); this.tracer = null }
     const start = this.getMuzzleWorldPosition(this.player); const end = new THREE.Vector3()
