@@ -8,10 +8,10 @@ export type WeaponId = 'pistol' | 'rifle' | 'shotgun' | 'sniper'
 export type GameState = { health: number; enemyHealth: number; ammo: number; reserveAmmo: number; weapon: WeaponId; reloading: boolean; status: 'FIGHT' | 'ROUND_BREAK' | 'VICTORY' | 'DEFEAT'; kills: number; roundsWon: number; roundsLost: number; roundNumber: number; arenaName: string; hitFeedback: 'HEADSHOT' | 'HIT' | 'EXPLOSION' | ''; hitFeedbackId: number; damageFlashId: number }
 type StateListener = (state: GameState) => void
 const WEAPONS: Record<WeaponId, { name: string; subtitle: string; magazine: number; reserve: number; damage: number; headMultiplier: number; spread: number; pellets: number }> = {
-  pistol: { name: 'VX-9 SIDEARM', subtitle: 'SEMI-AUTO // 9MM', magazine: 12, reserve: 48, damage: 18, headMultiplier: 2.2, spread: .42, pellets: 1 },
-  rifle: { name: 'AR-4 STRIKER', subtitle: 'FULL-AUTO // 5.56MM', magazine: 30, reserve: 120, damage: 12, headMultiplier: 1.8, spread: .34, pellets: 1 },
-  shotgun: { name: 'BREACH-12', subtitle: 'PUMP ACTION // 12 GA', magazine: 6, reserve: 30, damage: 7, headMultiplier: 1.25, spread: .95, pellets: 6 },
-  sniper: { name: 'M-90 LONGSHOT', subtitle: 'BOLT ACTION // .308', magazine: 5, reserve: 20, damage: 48, headMultiplier: 2.5, spread: .1, pellets: 1 }
+  pistol: { name: 'VX-9 SIDEARM', subtitle: 'SEMI-AUTO // 9MM', magazine: 12, reserve: 48, damage: 12, headMultiplier: 1.6, spread: .42, pellets: 1 },
+  rifle: { name: 'AR-4 STRIKER', subtitle: 'FULL-AUTO // 5.56MM', magazine: 30, reserve: 120, damage: 8, headMultiplier: 1.5, spread: .34, pellets: 1 },
+  shotgun: { name: 'BREACH-12', subtitle: 'PUMP ACTION // 12 GA', magazine: 6, reserve: 30, damage: 5, headMultiplier: 1.25, spread: .95, pellets: 6 },
+  sniper: { name: 'M-90 LONGSHOT', subtitle: 'BOLT ACTION // .308', magazine: 5, reserve: 20, damage: 36, headMultiplier: 1.7, spread: .1, pellets: 1 }
 }
 const WEAPON_ORDER: WeaponId[] = ['pistol', 'rifle', 'shotgun', 'sniper']
 const ARENAS = [
@@ -49,7 +49,7 @@ export class RooftopArena {
   private touchKeys = new Set<string>()
   private clock = new THREE.Clock()
   private frame = 0
-  private health = 100
+  private health = 200
   private enemyHealth = 100
   private hitFeedback: GameState['hitFeedback'] = ''
   private hitFeedbackId = 0
@@ -142,13 +142,13 @@ export class RooftopArena {
   constructor(host: HTMLElement, listener: StateListener) {
     this.host = host; this.listener = listener
     this.characterLoader.setMeshoptDecoder(MeshoptDecoder)
-    this.renderer = new THREE.WebGLRenderer({ antialias: !this.lowPowerDevice, alpha: false, powerPreference: 'high-performance' })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.lowPowerDevice ? 1.1 : 1.25))
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' })
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.lowPowerDevice ? 1.4 : 1.8))
     this.renderer.shadowMap.enabled = false
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 1.25
+    this.renderer.toneMappingExposure = 1.12
     host.appendChild(this.renderer.domElement)
     this.renderer.domElement.style.touchAction = 'none'
     this.renderer.domElement.addEventListener('pointerdown', this.onPointerDown)
@@ -570,8 +570,19 @@ export class RooftopArena {
         if (object instanceof THREE.Mesh) {
           object.castShadow = false
           object.receiveShadow = false
-          if (Array.isArray(object.material)) object.material.forEach(material => { material.side = THREE.DoubleSide })
-          else object.material.side = THREE.DoubleSide
+          const tuneMaterial = (material: THREE.Material) => {
+            material.side = THREE.DoubleSide
+            if (material instanceof THREE.MeshStandardMaterial || material instanceof THREE.MeshPhysicalMaterial) {
+              material.roughness = Math.min(material.roughness, .78)
+              material.metalness = Math.min(material.metalness, .22)
+              for (const texture of [material.map, material.normalMap, material.roughnessMap, material.metalnessMap, material.emissiveMap]) {
+                if (texture) texture.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy())
+              }
+              material.needsUpdate = true
+            }
+          }
+          if (Array.isArray(object.material)) object.material.forEach(tuneMaterial)
+          else tuneMaterial(object.material)
         }
       })
       fighter.add(visual)
@@ -737,7 +748,7 @@ export class RooftopArena {
     this.remoteTargetYaw = this.enemy.rotation.y
     this.started = true
     this.gameStatus = 'FIGHT'
-    this.health = 100
+    this.health = 200
     this.enemyHealth = 100
     this.publish()
   }
@@ -786,8 +797,8 @@ export class RooftopArena {
   }
   applyOnlineResume(health: number, phase: 'waiting' | 'ready' | 'fighting' | 'round_break' | 'finished', roundsWon: number, roundsLost: number, x?: number, z?: number, lastInputSeq?: number, opponentHealth?: number, yaw?: number, pitch?: number) {
     if (!this.onlineMode) return
-    this.health = THREE.MathUtils.clamp(health, 0, 100)
-    if (Number.isFinite(opponentHealth)) this.enemyHealth = THREE.MathUtils.clamp(opponentHealth as number, 0, 100)
+    this.health = THREE.MathUtils.clamp(health, 0, 200)
+    if (Number.isFinite(opponentHealth)) this.enemyHealth = THREE.MathUtils.clamp(opponentHealth as number, 0, 200)
     if (Number.isFinite(lastInputSeq)) this.inputSequence = Math.max(0, Math.floor(lastInputSeq as number))
     if (Number.isFinite(x)) this.player.position.x = THREE.MathUtils.clamp(x as number, -10.2, 10.2)
     if (Number.isFinite(z)) this.player.position.z = THREE.MathUtils.clamp(z as number, -8.5, 10.2)
@@ -838,7 +849,7 @@ export class RooftopArena {
   applyOnlineDamage(health: number, damage: number, hitZone: 'head' | 'body') {
     if (!this.onlineMode) return
     this.triggerCharacterAnimation(this.player, 'hit', .32)
-    this.health = THREE.MathUtils.clamp(health, 0, 100)
+    this.health = THREE.MathUtils.clamp(health, 0, 200)
     this.damageFlashId++
     this.hitFeedback = hitZone === 'head' ? 'HEADSHOT' : 'HIT'
     this.hitFeedbackId++
@@ -910,7 +921,7 @@ export class RooftopArena {
     paintRoof(this.farRoof, arena.roof, arena.trim, arena.cover, 4, 5)
   }
   private resetRoundState() {
-    this.health = 100; this.enemyHealth = 100
+    this.health = 200; this.enemyHealth = 100
     this.hitFeedback = ''; this.hitFeedbackTimer = 0
     this.weapon = 'pistol'; this.ammoByWeapon = { pistol: 12, rifle: 30, shotgun: 6, sniper: 5 }
     this.reserveByWeapon = { pistol: 48, rifle: 120, shotgun: 30, sniper: 20 }

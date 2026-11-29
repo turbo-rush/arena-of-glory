@@ -176,9 +176,9 @@ export class DuelRoom {
         const resumeToken = crypto.randomUUID() + crypto.randomUUID()
         const ammo = { ...MAGAZINES }
         const reserve = { ...RESERVES }
-        player = { id: playerId, name, ready: false, socket: server, resumeToken, slot, x: 0, z: 2.3, yaw: Math.PI, pitch: 0, health: 100, roundWins: 0, shotTimes: {}, lastShotId: 0, lastInputSeq: 0, lastInputAt: Date.now(), weapon: "pistol", ammo, reserve, reloadUntil: 0 }
+        player = { id: playerId, name, ready: false, socket: server, resumeToken, slot, x: 0, z: 2.3, yaw: Math.PI, pitch: 0, health: 200, roundWins: 0, shotTimes: {}, lastShotId: 0, lastInputSeq: 0, lastInputAt: Date.now(), weapon: "pistol", ammo, reserve, reloadUntil: 0 }
         this.players.set(playerId, player)
-        server.serializeAttachment({ playerId, name, slot, ready: false, x: 0, z: 2.3, yaw: Math.PI, pitch: 0, health: 100, roundWins: 0, shotTimes: {}, lastShotId: 0, lastInputSeq: 0, lastInputAt: Date.now(), weapon: "pistol", ammo, reserve, reloadUntil: 0, resumeToken })
+        server.serializeAttachment({ playerId, name, slot, ready: false, x: 0, z: 2.3, yaw: Math.PI, pitch: 0, health: 200, roundWins: 0, shotTimes: {}, lastShotId: 0, lastInputSeq: 0, lastInputAt: Date.now(), weapon: "pistol", ammo, reserve, reloadUntil: 0, resumeToken })
         server.send(JSON.stringify({ type: "welcome", playerId, roomCode: this.roomCode, slot, resumeToken, resumed: false }))
       }
       this.updatePhase()
@@ -347,8 +347,8 @@ export class DuelRoom {
             })
             if (!blocked) {
               hitZone = firstHit.zone
-              const baseDamage: Record<WeaponId, number> = { pistol: 18, rifle: 12, shotgun: 28, sniper: 48 }
-              const multiplier: Record<WeaponId, number> = { pistol: 2.2, rifle: 1.8, shotgun: 1.25, sniper: 2.5 }
+              const baseDamage: Record<WeaponId, number> = { pistol: 12, rifle: 8, shotgun: 16, sniper: 36 }
+              const multiplier: Record<WeaponId, number> = { pistol: 1.6, rifle: 1.5, shotgun: 1.25, sniper: 1.7 }
               damage = hitZone === "head" ? Math.round(baseDamage[typedWeapon] * multiplier[typedWeapon]) : baseDamage[typedWeapon]
               target.health = Math.max(0, target.health - damage)
               const targetAttachment = target.socket?.deserializeAttachment() as Record<string, unknown> | null
@@ -564,7 +564,7 @@ export class DuelRoom {
     this.phase = "round_break"
     for (const player of this.players.values()) {
       player.ready = false
-      player.health = 100
+      player.health = 200
       player.x = 0
       player.z = 5.3
       player.yaw = Math.PI
@@ -575,7 +575,7 @@ export class DuelRoom {
       player.reserve = { ...RESERVES }
       player.reloadUntil = 0
       const attachment = player.socket?.deserializeAttachment() as Record<string, unknown> | null
-      if (player.socket) player.socket.serializeAttachment({ ...(attachment ?? {}), ready: false, health: 100, x: 0, z: 2.3, yaw: Math.PI, pitch: 0, shotTimes: {}, weapon: player.weapon, ammo: player.ammo, reserve: player.reserve, reloadUntil: 0 })
+      if (player.socket) player.socket.serializeAttachment({ ...(attachment ?? {}), ready: false, health: 200, x: 0, z: 2.3, yaw: Math.PI, pitch: 0, shotTimes: {}, weapon: player.weapon, ammo: player.ammo, reserve: player.reserve, reloadUntil: 0 })
       else await this.persistDisconnectedPlayer(player)
     }
     this.broadcastRoomState()
