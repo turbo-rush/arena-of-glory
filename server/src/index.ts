@@ -622,7 +622,7 @@ export class DuelRoom {
         resumeToken: attachment.resumeToken ?? crypto.randomUUID(),
         slot: attachment.slot ?? 1,
         x: attachment.x ?? 0,
-        z: attachment.z ?? 2.3,
+        z: attachment.z ?? 5.3,
         yaw: attachment.yaw ?? Math.PI,
         pitch: attachment.pitch ?? 0,
         health: attachment.health ?? 200,
