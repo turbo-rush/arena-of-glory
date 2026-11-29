@@ -7,7 +7,7 @@ import type { DuelWebSocketTransport, ServerDuelMessage } from './net/duelTransp
 export default function App() {
   const mountRef = useRef<HTMLDivElement>(null)
   const gameRef = useRef<RooftopArena | null>(null)
-  const [state, setState] = useState<GameState>({ health: 100, enemyHealth: 100, ammo: 12, reserveAmmo: 48, weapon: 'pistol', reloading: false, status: 'FIGHT', kills: 0, roundsWon: 0, roundsLost: 0, roundNumber: 1, arenaName: 'SKYLINE // GOLDEN HOUR', hitFeedback: '', hitFeedbackId: 0, damageFlashId: 0 })
+  const [state, setState] = useState<GameState>({ health: 200, enemyHealth: 200, ammo: 12, reserveAmmo: 48, weapon: 'pistol', reloading: false, status: 'FIGHT', kills: 0, roundsWon: 0, roundsLost: 0, roundNumber: 1, arenaName: 'SKYLINE // GOLDEN HOUR', hitFeedback: '', hitFeedbackId: 0, damageFlashId: 0 })
   const [muted, setMuted] = useState(true)
   const [started, setStarted] = useState(false)
   const [displayName, setDisplayName] = useState('PLAYER')
@@ -306,16 +306,16 @@ export default function App() {
       </header>
 
       <section className="hud">
-        <div className={`fighter-card player-card${state.health <= 30 ? ' is-critical' : ''}`}>
-          <div className="fighter-card-top"><span className={`fighter-avatar ${selectedHero === "VOLT" ? "volt-avatar" : "vex-avatar"}`}>{selectedHero === "VOLT" ? "V" : "X"}</span><div className="fighter-label"><span>YOU // {selectedHero}</span><strong>{displayName.trim() || 'PLAYER'}</strong></div><b className="health-value">{state.health}<small>%</small></b></div>
-          <div className="health-track"><span style={{ width: Math.max(0, Math.min(100, state.health)) + '%' }} /></div>
-          <div className="health-caption"><span>VITALITY</span><span>{state.health <= 30 ? 'CRITICAL' : state.health <= 60 ? 'WOUNDED' : 'COMBAT READY'}</span></div>
+        <div className={`fighter-card player-card${state.health <= 60 ? ' is-critical' : ''}`}>
+          <div className="fighter-card-top"><span className={`fighter-avatar ${selectedHero === "VOLT" ? "volt-avatar" : "vex-avatar"}`}>{selectedHero === "VOLT" ? "V" : "X"}</span><div className="fighter-label"><span>YOU // {selectedHero}</span><strong>{displayName.trim() || 'PLAYER'}</strong></div><b className="health-value">{state.health}<small>/200</small></b></div>
+          <div className="health-track"><span style={{ width: Math.max(0, Math.min(100, state.health / 2)) + '%' }} /></div>
+          <div className="health-caption"><span>VITALITY</span><span>{state.health <= 60 ? 'CRITICAL' : state.health <= 120 ? 'WOUNDED' : 'COMBAT READY'}</span></div>
         </div>
         <div className="versus"><span>VS</span></div>
-        <div className={`fighter-card enemy-card${state.enemyHealth <= 30 ? ' is-critical' : ''}`}>
-          <div className="fighter-card-top"><span className={`fighter-avatar ${selectedHero === "VOLT" ? "vex-avatar" : "volt-avatar"}`}>{selectedHero === "VOLT" ? "X" : "V"}</span><div className="fighter-label"><span>RIVAL // {selectedHero === "VOLT" ? "VEX" : "VOLT"}</span><strong>{roomPlayers.find(player => player.playerId !== myPlayerId)?.displayName ?? 'RIVAL'}</strong></div><b className="health-value">{state.enemyHealth}<small>%</small></b></div>
-          <div className="health-track"><span style={{ width: Math.max(0, Math.min(100, state.enemyHealth)) + '%' }} /></div>
-          <div className="health-caption"><span>VITALITY</span><span>{state.enemyHealth <= 30 ? 'CRITICAL' : state.enemyHealth <= 60 ? 'WOUNDED' : 'COMBAT READY'}</span></div>
+        <div className={`fighter-card enemy-card${state.enemyHealth <= 60 ? ' is-critical' : ''}`}>
+          <div className="fighter-card-top"><span className={`fighter-avatar ${selectedHero === "VOLT" ? "vex-avatar" : "volt-avatar"}`}>{selectedHero === "VOLT" ? "X" : "V"}</span><div className="fighter-label"><span>RIVAL // {selectedHero === "VOLT" ? "VEX" : "VOLT"}</span><strong>{roomPlayers.find(player => player.playerId !== myPlayerId)?.displayName ?? 'RIVAL'}</strong></div><b className="health-value">{state.enemyHealth}<small>/200</small></b></div>
+          <div className="health-track"><span style={{ width: Math.max(0, Math.min(100, state.enemyHealth / 2)) + '%' }} /></div>
+          <div className="health-caption"><span>VITALITY</span><span>{state.enemyHealth <= 60 ? 'CRITICAL' : state.enemyHealth <= 120 ? 'WOUNDED' : 'COMBAT READY'}</span></div>
         </div>
       </section>
 

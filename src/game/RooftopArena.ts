@@ -50,7 +50,7 @@ export class RooftopArena {
   private clock = new THREE.Clock()
   private frame = 0
   private health = 200
-  private enemyHealth = 100
+  private enemyHealth = 200
   private hitFeedback: GameState['hitFeedback'] = ''
   private hitFeedbackId = 0
   private damageFlashId = 0
@@ -749,7 +749,7 @@ export class RooftopArena {
     this.started = true
     this.gameStatus = 'FIGHT'
     this.health = 200
-    this.enemyHealth = 100
+    this.enemyHealth = 200
     this.publish()
   }
   stopOnline() {
@@ -921,7 +921,7 @@ export class RooftopArena {
     paintRoof(this.farRoof, arena.roof, arena.trim, arena.cover, 4, 5)
   }
   private resetRoundState() {
-    this.health = 200; this.enemyHealth = 100
+    this.health = 200; this.enemyHealth = 200
     this.hitFeedback = ''; this.hitFeedbackTimer = 0
     this.weapon = 'pistol'; this.ammoByWeapon = { pistol: 12, rifle: 30, shotgun: 6, sniper: 5 }
     this.reserveByWeapon = { pistol: 48, rifle: 120, shotgun: 30, sniper: 20 }

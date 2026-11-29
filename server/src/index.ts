@@ -416,7 +416,7 @@ export class DuelRoom {
         z: attachment.z ?? 2.3,
         yaw: attachment.yaw ?? Math.PI,
         pitch: attachment.pitch ?? 0,
-        health: attachment.health ?? 100,
+        health: attachment.health ?? 200,
         roundWins: attachment.roundWins ?? 0,
         shotTimes: attachment.shotTimes ?? {},
         lastShotId: attachment.lastShotId ?? 0,
@@ -499,7 +499,7 @@ export class DuelRoom {
     socket.send(JSON.stringify({ type: "loadout_update", weapon: player.weapon, ammo: player.ammo[player.weapon], reserveAmmo: player.reserve[player.weapon], reloading: Date.now() < player.reloadUntil }))
     const opponent = [...this.players.values()].find(candidate => candidate.id !== player.id)
     const opponentWins = opponent?.roundWins ?? 0
-    const opponentHealth = opponent?.health ?? 100
+    const opponentHealth = opponent?.health ?? 200
     socket.send(JSON.stringify({ type: "resume_state", phase: this.phase, health: player.health, opponentHealth, x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch, roundWins: player.roundWins, opponentWins, lastInputSeq: player.lastInputSeq, matchEndsAt: this.matchEndsAt, durationSeconds: this.matchDurationSeconds }))
     for (const other of this.players.values()) {
       if (other.id !== player.id && other.socket) {
@@ -529,7 +529,7 @@ export class DuelRoom {
         z: attachment.z ?? 2.3,
         yaw: attachment.yaw ?? Math.PI,
         pitch: attachment.pitch ?? 0,
-        health: attachment.health ?? 100,
+        health: attachment.health ?? 200,
         roundWins: attachment.roundWins ?? 0,
         shotTimes: attachment.shotTimes ?? {},
         lastShotId: attachment.lastShotId ?? 0,
