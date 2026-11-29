@@ -44,6 +44,7 @@ export class RooftopArena {
   private remoteTarget = new THREE.Vector3(1.4, 0, -1.7)
   private remoteTargetYaw = Math.PI
   private remoteInputSequence = 0
+  private remoteSnapshots: { at: number; x: number; y: number; z: number; yaw: number; pitch: number }[] = []
   private keys = new Set<string>()
   private touchKeys = new Set<string>()
   private clock = new THREE.Clock()
@@ -731,6 +732,7 @@ export class RooftopArena {
     this.networkTimer = 0
     this.inputSequence = 0
     this.remoteInputSequence = 0
+    this.remoteSnapshots = []
     this.remoteTarget.set(this.enemy.position.x, this.enemy.position.y, this.enemy.position.z)
     this.remoteTargetYaw = this.enemy.rotation.y
     this.started = true
@@ -757,6 +759,16 @@ export class RooftopArena {
     this.remoteLookPitch = THREE.MathUtils.clamp(input.lookPitch, -Math.PI / 2, Math.PI / 2)
     this.remoteTarget.y = input.crouched ? -.32 : 0
     this.remoteTargetYaw = Number.isFinite(input.lookYaw) ? input.lookYaw : Math.PI
+    const receivedAt = performance.now()
+    this.remoteSnapshots.push({
+      at: receivedAt,
+      x: this.remoteTarget.x,
+      y: this.remoteTarget.y,
+      z: this.remoteTarget.z,
+      yaw: this.remoteTargetYaw,
+      pitch: this.remoteLookPitch,
+    })
+    if (this.remoteSnapshots.length > 12) this.remoteSnapshots.splice(0, this.remoteSnapshots.length - 12)
     const legs = this.enemy.userData.legs as THREE.Mesh[]
     legs.forEach((leg, index) => { leg.rotation.x = Math.sin(input.clientTime / 110 + index * Math.PI) * (Math.abs(input.moveX) + Math.abs(input.moveZ) > .1 ? .35 : .02) })
   }
@@ -1355,11 +1367,30 @@ export class RooftopArena {
       }
       } else {
         this.enemyWalkTime += dt
-        this.enemy.position.x = THREE.MathUtils.damp(this.enemy.position.x, this.remoteTarget.x, 13, dt)
-        this.enemy.position.y = THREE.MathUtils.damp(this.enemy.position.y, this.remoteTarget.y, 13, dt)
-        this.enemy.position.z = THREE.MathUtils.damp(this.enemy.position.z, this.remoteTarget.z, 13, dt)
+        // Render the opponent slightly behind packet arrival time so short jitter
+        // bursts are interpolated instead of appearing as abrupt position snaps.
+        const renderAt = performance.now() - 90
+        const snapshots = this.remoteSnapshots
+        if (snapshots.length >= 2) {
+          while (snapshots.length > 2 && snapshots[1].at < renderAt) snapshots.shift()
+          const older = snapshots[0]
+          const newer = snapshots[1]
+          const span = Math.max(1, newer.at - older.at)
+          const alpha = THREE.MathUtils.clamp((renderAt - older.at) / span, 0, 1)
+          this.remoteTarget.set(
+            THREE.MathUtils.lerp(older.x, newer.x, alpha),
+            THREE.MathUtils.lerp(older.y, newer.y, alpha),
+            THREE.MathUtils.lerp(older.z, newer.z, alpha)
+          )
+          const yawDelta = Math.atan2(Math.sin(newer.yaw - older.yaw), Math.cos(newer.yaw - older.yaw))
+          this.remoteTargetYaw = older.yaw + yawDelta * alpha
+          this.remoteLookPitch = THREE.MathUtils.lerp(older.pitch, newer.pitch, alpha)
+        }
+        this.enemy.position.x = THREE.MathUtils.damp(this.enemy.position.x, this.remoteTarget.x, 18, dt)
+        this.enemy.position.y = THREE.MathUtils.damp(this.enemy.position.y, this.remoteTarget.y, 18, dt)
+        this.enemy.position.z = THREE.MathUtils.damp(this.enemy.position.z, this.remoteTarget.z, 18, dt)
         const yawDelta = Math.atan2(Math.sin(this.remoteTargetYaw - this.enemy.rotation.y), Math.cos(this.remoteTargetYaw - this.enemy.rotation.y))
-        this.enemy.rotation.y += THREE.MathUtils.damp(0, yawDelta, 13, dt)
+        this.enemy.rotation.y += THREE.MathUtils.damp(0, yawDelta, 18, dt)
         this.networkTimer += dt
         if (this.networkTimer >= 0.05) {
           this.networkTimer = 0
