@@ -25,6 +25,22 @@ interface Projectile {
   damage: number;
 }
 
+interface TreasureCache {
+  x: number;
+  y: number;
+  opened: boolean;
+  glow: Phaser.GameObjects.Arc;
+  base: Phaser.GameObjects.Rectangle;
+  lid: Phaser.GameObjects.Rectangle;
+}
+
+interface FloorTrap {
+  x: number;
+  y: number;
+  ring: Phaser.GameObjects.Arc;
+  nextTrigger: number;
+}
+
 export interface TowerHud {
   floor: number;
   floorName: string;
@@ -56,6 +72,8 @@ export default class TowerScene extends Phaser.Scene {
   private wallGroup!: Phaser.Physics.Arcade.StaticGroup;
   private enemies: EnemyState[] = [];
   private projectiles: Projectile[] = [];
+  private caches: TreasureCache[] = [];
+  private traps: FloorTrap[] = [];
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private moveVector = { x: 0, y: 0 };
@@ -205,6 +223,7 @@ export default class TowerScene extends Phaser.Scene {
     this.player.setScale(1.35);
     (this.player.body as Phaser.Physics.Arcade.Body).setSize(20,26).setOffset(6,13);
     this.physics.add.collider(this.player,this.wallGroup);
+    this.spawnFloorObjects();
     const count=this.bossFloor?1:Math.min(4+Math.floor((this.floor-1)/2),10);
     for(let i=0;i<count;i++){
       const def=this.bossFloor?bossForFloor(this.floor):monsterForFloor(this.floor,i);
@@ -216,6 +235,70 @@ export default class TowerScene extends Phaser.Scene {
     }
     this.add.text(480,28,'ЭТАЖ '+this.floor,{fontFamily:'monospace',fontSize:'14px',color:'#d5c9b2',fontStyle:'bold'}).setOrigin(0.5).setDepth(20);
     this.emitHud(true);
+  }
+
+  private findOpenSpot(minPlayerDistance=150, minObjectDistance=64) {
+    for(let attempt=0;attempt<90;attempt++){
+      const x=Phaser.Math.Between(105,855),y=Phaser.Math.Between(75,525);
+      if(Phaser.Math.Distance.Between(x,y,this.player.x,this.player.y)<minPlayerDistance)continue;
+      const blocked=this.wallGroup.getChildren().some(child=>{
+        const object=child as Phaser.GameObjects.GameObject & {x:number;y:number};
+        return Phaser.Math.Distance.Between(x,y,object.x,object.y)<34;
+      });
+      if(blocked)continue;
+      const occupied=[...this.caches,...this.traps].some(item=>Phaser.Math.Distance.Between(x,y,item.x,item.y)<minObjectDistance);
+      if(!occupied)return {x,y};
+    }
+    return {x:820,y:500};
+  }
+
+  private spawnFloorObjects(){
+    this.caches=[];
+    this.traps=[];
+    if(this.floor%3===0||this.bossFloor){
+      const spot=this.findOpenSpot(175,90);
+      const glow=this.add.circle(spot.x,spot.y,28,0xe7b765,0.12).setDepth(3);
+      const base=this.add.rectangle(spot.x,spot.y+3,28,19,0x68472e).setStrokeStyle(2,0xd4a15e).setDepth(5);
+      const lid=this.add.rectangle(spot.x,spot.y-8,31,9,0xa87543).setStrokeStyle(1,0xe3bd7b).setDepth(6);
+      this.add.rectangle(spot.x,spot.y+2,5,8,0xe9c56e).setDepth(7);
+      this.tweens.add({targets:glow,alpha:0.28,scale:1.28,duration:900,yoyo:true,repeat:-1});
+      this.caches.push({...spot,opened:false,glow,base,lid});
+    }
+    const trapCount=this.bossFloor?0:Math.min(2+Math.floor(this.floor/12),4);
+    for(let i=0;i<trapCount;i++){
+      const spot=this.findOpenSpot(175,78);
+      const ring=this.add.circle(spot.x,spot.y,20,0xc45d57,0.07).setStrokeStyle(2,0xa95857,0.48).setDepth(2);
+      this.add.circle(spot.x,spot.y,7,0x9c514f,0.16).setStrokeStyle(1,0xc97b6c,0.45).setDepth(2);
+      this.traps.push({...spot,ring,nextTrigger:0});
+    }
+  }
+
+  private updateFloorObjects(now:number){
+    for(const cache of this.caches){
+      if(cache.opened||Phaser.Math.Distance.Between(this.player.x,this.player.y,cache.x,cache.y)>35)continue;
+      cache.opened=true;
+      cache.glow.destroy();
+      cache.base.setFillStyle(0x3e3029);
+      cache.lid.setAngle(-28).setPosition(cache.x+10,cache.y-17);
+      const reward=rollLoot(this.floor);
+      this.inventory.push(reward);
+      const bonusGold=25+this.floor*6;
+      this.gold+=bonusGold;
+      this.hp=Math.min(this.maxHp,this.hp+Math.ceil(this.maxHp*0.1));
+      const burst=this.add.circle(cache.x,cache.y,10,0xffd77d,0.8).setDepth(30);
+      this.tweens.add({targets:burst,scale:4,alpha:0,duration:360,onComplete:()=>burst.destroy()});
+      this.emitHud(true,{reward});
+      this.game.events.emit('tower:cache-opened',{gold:bonusGold});
+    }
+    for(const trap of this.traps){
+      if(now<trap.nextTrigger||Phaser.Math.Distance.Between(this.player.x,this.player.y,trap.x,trap.y)>24)continue;
+      trap.nextTrigger=now+2800;
+      trap.ring.setFillStyle(0xd85e58,0.28).setStrokeStyle(3,0xff9a78,0.9);
+      this.tweens.add({targets:trap.ring,scale:1.75,alpha:0.12,duration:360,yoyo:true,onComplete:()=>trap.ring.setFillStyle(0xc45d57,0.07).setStrokeStyle(2,0xa95857,0.48)});
+      this.takeDamage(9+this.floor*1.25);
+      const sparks=this.add.circle(trap.x,trap.y,7,0xff9b78,0.85).setDepth(25);
+      this.tweens.add({targets:sparks,scale:3.2,alpha:0,duration:240,onComplete:()=>sparks.destroy()});
+    }
   }
 
   private spawnEnemy(def:MonsterDef,index:number) {
@@ -257,6 +340,7 @@ export default class TowerScene extends Phaser.Scene {
     if(Phaser.Input.Keyboard.JustDown(this.keys.ONE)) this.useAbility();
     if(Phaser.Input.Keyboard.JustDown(this.keys.TWO)) this.usePotion();
     const now=this.time.now;
+    this.updateFloorObjects(now);
     for(const enemy of [...this.enemies]){
       if(!enemy.sprite.active) continue;
       const dx=this.player.x-enemy.sprite.x,dy=this.player.y-enemy.sprite.y;
