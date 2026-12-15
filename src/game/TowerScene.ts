@@ -250,6 +250,8 @@ export default class TowerScene extends Phaser.Scene {
     const mx=keyboardX||this.moveVector.x, my=keyboardY||this.moveVector.y;
     const length=Math.hypot(mx,my)||1;
     body.setVelocity(mx/length*this.heroDef.speed,my/length*this.heroDef.speed);
+    this.player.setFlipX(mx<0);
+    this.player.setScale(1.35,1.35+(Math.abs(mx)+Math.abs(my)>0.1?Math.sin(this.time.now/72)*0.065:Math.sin(this.time.now/420)*0.025));
     if(Phaser.Input.Keyboard.JustDown(this.keys.SPACE)) this.performAttack();
     if(Phaser.Input.Keyboard.JustDown(this.keys.SHIFT)) this.dodge();
     if(Phaser.Input.Keyboard.JustDown(this.keys.ONE)) this.useAbility();
@@ -270,9 +272,14 @@ export default class TowerScene extends Phaser.Scene {
       enemy.healthFill.setPosition(enemy.sprite.x-enemy.healthBarWidth/2+1,barY);
       enemy.healthFill.setDisplaySize(Math.max(1,(enemy.healthBarWidth-2)*Math.max(0,enemy.hp/enemy.maxHp)),3);
       if(now>=enemy.nextAttack&&dist<=(ranged?270:enemy.def.range+16)){
-        enemy.nextAttack=now+(ranged?1700:1250)/(enemy.phase===2?1.25:1);
+        enemy.nextAttack=now+(ranged?1700:1450)/(enemy.phase===2?1.25:1);
         if(ranged){this.fireProjectile(enemy.sprite.x,enemy.sprite.y,this.player.x,this.player.y,enemy.def.damage*phaseDamage*(1+(this.floor-1)*0.1));}
-        else this.takeDamage(enemy.def.damage*phaseDamage*(1+(this.floor-1)*0.1));
+        else {
+          const markX=this.player.x,markY=this.player.y;
+          const warning=this.add.circle(markX,markY,30,0xd66b63,0.12).setStrokeStyle(2,0xe68c78,0.7).setDepth(6);
+          this.tweens.add({targets:warning,scale:1.35,alpha:0.3,duration:440});
+          this.time.delayedCall(480,()=>{if(this.player?.active&&Phaser.Math.Distance.Between(this.player.x,this.player.y,markX,markY)<38)this.takeDamage(enemy.def.damage*phaseDamage*(1+(this.floor-1)*0.1));warning.destroy();});
+        }
       }
       if(enemy.def.boss&&now>=enemy.specialReadyAt&&dist<330){
         enemy.specialReadyAt=now+(enemy.phase===2?4700:6500);
