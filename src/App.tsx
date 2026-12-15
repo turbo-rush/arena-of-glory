@@ -1,416 +1,129 @@
-import { useEffect, useRef, useState } from 'react'
-import { Crosshair, Shield, Zap, RotateCcw, Volume2, VolumeX } from 'lucide-react'
-import { RooftopArena, type GameState } from './game/RooftopArena'
-import { authenticateTelegram, createDuelRoom, createDuelTransport, duelRoomWebSocketUrl } from './net/duelRooms'
-import type { DuelWebSocketTransport, ServerDuelMessage } from './net/duelTransport'
+import React, { useEffect, useRef, useState } from 'react';
+import Phaser from 'phaser';
+import TowerScene, { type TowerHud } from './game/TowerScene';
+import { HERO_CLASSES, type HeroId, type LootItem } from './game/towerContent';
 
-export default function App() {
-  const mountRef = useRef<HTMLDivElement>(null)
-  const gameRef = useRef<RooftopArena | null>(null)
-  const [state, setState] = useState<GameState>({ health: 200, enemyHealth: 200, ammo: 12, reserveAmmo: 48, weapon: 'pistol', reloading: false, status: 'FIGHT', kills: 0, roundsWon: 0, roundsLost: 0, roundNumber: 1, arenaName: 'SKYLINE // GOLDEN HOUR', hitFeedback: '', hitFeedbackId: 0, damageFlashId: 0 })
-  const [muted, setMuted] = useState(true)
-  const [started, setStarted] = useState(false)
-  const [displayName, setDisplayName] = useState('PLAYER')
-  const [selectedHero, setSelectedHero] = useState<'VOLT' | 'VEX'>(() => { try { return localStorage.getItem('aog-selected-hero') === 'VEX' ? 'VEX' : 'VOLT' } catch { return 'VOLT' } })
-  const [selectedArena, setSelectedArena] = useState<number>(() => { try { const value = Number(localStorage.getItem('aog-selected-arena') ?? 0); return Number.isInteger(value) && value >= 0 && value <= 2 ? value : 0 } catch { return 0 } })
-  const arenaChoices = ['SKYLINE // GOLDEN HOUR', 'IRONWORKS // DUSK', 'NEON DISTRICT // NIGHT']
-  const [inviteLink, setInviteLink] = useState('')
-  const [roomCode, setRoomCode] = useState('')
-  const [roomPhase, setRoomPhase] = useState<'idle' | 'connecting' | 'waiting' | 'ready' | 'fighting'>('idle')
-  const [roomPlayers, setRoomPlayers] = useState<{ playerId: string; displayName: string; ready: boolean; connected: boolean }[]>([])
-  const [myPlayerId, setMyPlayerId] = useState('')
-  const [roomError, setRoomError] = useState('')
-  const [selectedMatchDuration, setSelectedMatchDuration] = useState<300 | 600>(300)
-  const [matchEndsAt, setMatchEndsAt] = useState(0)
-  const [matchSecondsLeft, setMatchSecondsLeft] = useState(0)
-  const [networkLatency, setNetworkLatency] = useState<number | null>(null)
-  const transportRef = useRef<DuelWebSocketTransport | null>(null)
-  const shotSequenceRef = useRef(0)
-  const onlineModeRef = useRef(false)
-  const pendingResumeLoadoutRef = useRef<Extract<ServerDuelMessage, { type: 'loadout_update' }> | null>(null)
-  const resumeStorageKey = 'arena-of-glory:duel-resume'
+const initialHud: TowerHud = {
+  floor:1,floorName:'ЗАБЫТЫЕ КАТАКОМБЫ',floorSub:'Там, где кости помнят имена',
+  hp:100,maxHp:100,xp:0,xpNext:100,level:1,gold:0,kills:0,remaining:4,
+  heroId:'knight',inventory:[],equipped:[],cleared:false,gameOver:false,boss:false,abilityReady:true
+};
 
-  useEffect(() => {
-    const telegram = (window as Window & { Telegram?: { WebApp?: { ready?: () => void; expand?: () => void } } }).Telegram?.WebApp
-    telegram?.ready?.()
-    telegram?.expand?.()
-  }, [])
+function App() {
+  const mountRef=useRef<HTMLDivElement>(null);
+  const gameRef=useRef<Phaser.Game|null>(null);
+  const [hud,setHud]=useState<TowerHud>(initialHud);
+  const [selectedHero,setSelectedHero]=useState<HeroId>('knight');
+  const [started,setStarted]=useState(false);
+  const [showClasses,setShowClasses]=useState(true);
+  const [reward,setReward]=useState<LootItem|null>(null);
+  const [joystick,setJoystick]=useState({x:0,y:0});
+  const [menu,setMenu]=useState<'none'|'inventory'|'bestiary'|'leaderboard'>('none');
 
-  useEffect(() => {
-    if (!mountRef.current) return
-    const game = new RooftopArena(mountRef.current, setState)
-    gameRef.current = game
-    return () => { game.destroy(); gameRef.current = null }
-  }, [])
+  useEffect(()=>{
+    if(!mountRef.current)return;
+    const game=new Phaser.Game({
+      type:Phaser.AUTO,parent:mountRef.current,width:960,height:600,
+      backgroundColor:'#111722',pixelArt:true,antialias:false,
+      scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},
+      physics:{default:'arcade',arcade:{debug:false}},
+      render:{roundPixels:true,antialias:false},
+      scene:[TowerScene]
+    });
+    gameRef.current=game;
+    const onHud=(next:TowerHud)=>{setHud(next);};
+    const onReward=(payload:{reward?:LootItem})=>{if(payload.reward)setReward(payload.reward);};
+    game.events.on('tower:hud',onHud);
+    game.events.on('tower:reward',onReward);
+    return ()=>{game.events.off('tower:hud',onHud);game.events.off('tower:reward',onReward);game.destroy(true);gameRef.current=null;};
+  },[]);
 
-  useEffect(() => () => transportRef.current?.suspend(), [])
+  const emit=(event:string,payload?:unknown)=>gameRef.current?.events.emit(event,payload);
+  const startRun=()=>{setStarted(true);setShowClasses(false);setReward(null);emit('tower:start',selectedHero);};
+  const chooseHero=(id:HeroId)=>{setSelectedHero(id);};
+  const hpPercent=Math.max(0,hud.hp/hud.maxHp*100);
+  const xpPercent=Math.max(0,hud.xp/hud.xpNext*100);
+  const hero=HERO_CLASSES.find(h=>h.id===hud.heroId)??HERO_CLASSES[1];
+  const moveStart=(event:React.PointerEvent<HTMLDivElement>)=>{
+    event.currentTarget.setPointerCapture(event.pointerId);
+    updateStick(event);
+  };
+  const updateStick=(event:React.PointerEvent<HTMLDivElement>)=>{
+    const rect=event.currentTarget.getBoundingClientRect();
+    const dx=event.clientX-(rect.left+rect.width/2),dy=event.clientY-(rect.top+rect.height/2);
+    const max=rect.width*0.32,len=Math.hypot(dx,dy)||1,scale=Math.min(1,max/len);
+    const x=dx/max*scale,y=dy/max*scale;
+    setJoystick({x,y});emit('tower:move',{x,y});
+  };
+  const moveEnd=()=>{setJoystick({x:0,y:0});emit('tower:move',{x:0,y:0});};
+  const useItem=(item:LootItem)=>{
+    if(item.kind==='potion'){emit('tower:potion');return;}
+    setReward(null);
+  };
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setNetworkLatency(transportRef.current?.roundTripMs ?? null), 500)
-    return () => window.clearInterval(timer)
-  }, [])
+  return <main className="app-shell">
+    <header className="topbar">
+      <div className="brand-lockup"><div className="brand-mark">T</div><div><div className="brand-name">TOWER <span>OF DOOM</span></div><div className="brand-kicker">DESCEND INTO DARKNESS · CLIMB THROUGH BLOOD</div></div></div>
+      <div className="top-status"><span className="status-dot"></span> СЕЗОН I <i></i><span>ПРОКЛЯТАЯ БАШНЯ</span></div>
+      <button className="profile-chip" onClick={()=>setMenu(menu==='leaderboard'?'none':'leaderboard')}><span className="profile-avatar">✦</span><span>ПУТНИК</span><b>LVL {hud.level}</b></button>
+    </header>
 
-  useEffect(() => {
-    if (!matchEndsAt) { setMatchSecondsLeft(0); return }
-    const update = () => setMatchSecondsLeft(Math.max(0, Math.ceil((matchEndsAt - Date.now()) / 1000)))
-    update()
-    const timer = window.setInterval(update, 250)
-    return () => window.clearInterval(timer)
-  }, [matchEndsAt])
+    <section className="hero-strip">
+      <div className="floor-title"><span className="eyebrow">ТЕКУЩЕЕ ИСПЫТАНИЕ</span><h1>{started?'ЭТАЖ '+hud.floor:'ВОЙДИ В БАШНЮ'}</h1><p>{started?hud.floorName:'Шесть героев. Тысячи этажей. Ни одного безопасного шага.'}</p></div>
+      <div className="tower-progress"><div className="tower-progress-head"><span>ВЫСОТА БАШНИ</span><strong>{started?String(hud.floor).padStart(2,'0'):'—'} <small>ЭТАЖ</small></strong></div><div className="tower-steps"><span className="active"></span><span></span><span></span><span></span><span className={hud.boss?'boss-step':''}></span></div><div className="tower-progress-foot">{started?hud.floorSub:'ПОДНИМИСЬ ВЫШЕ, ЧЕМ СМОГЛИ ОСТАЛЬНЫЕ'}</div></div>
+    </section>
 
-  useEffect(() => { gameRef.current?.setPlayerHero(selectedHero) }, [selectedHero])
-
-  const connectToRoom = async (url: string, code: string) => {
-    const auth = await authenticateTelegram()
-    setDisplayName(auth.displayName)
-    const authenticatedUrl = new URL(url)
-    authenticatedUrl.searchParams.set('auth', auth.ticket)
-    url = authenticatedUrl.toString()
-    transportRef.current?.close()
-    gameRef.current?.stopOnline()
-    onlineModeRef.current = false
-    pendingResumeLoadoutRef.current = null
-    try { sessionStorage.removeItem(resumeStorageKey) } catch { /* storage may be unavailable */ }
-    setRoomError('')
-    setRoomCode(code)
-    setRoomPlayers([])
-    setMyPlayerId('')
-    setRoomPhase('connecting')
-    const transport = createDuelTransport(url)
-    transportRef.current = transport
-    transport.onMessage((message: ServerDuelMessage) => {
-      if (message.type === 'welcome') {
-        setMyPlayerId(message.playerId)
-        try { sessionStorage.setItem(resumeStorageKey, JSON.stringify({ url: transport.reconnectUrl, roomCode: code, displayName })) } catch { /* session resume is optional */ }
-      } else if (message.type === 'room_state') {
-        setRoomPlayers(message.players)
-        setRoomPhase(message.phase === 'fighting' ? 'fighting' : message.phase === 'ready' || message.phase === 'round_break' || message.phase === 'finished' ? 'ready' : 'waiting')
-      } else if (message.type === 'match_started') {
-        setMatchEndsAt(message.endsAt ?? Date.now() + (message.durationSeconds ?? 300) * 1000)
-        const arenaIndex = ({ 'skyline-golden-hour': 0, 'ironworks-dusk': 1, 'neon-district-night': 2 } as Record<string, number>)[message.arenaId] ?? 0
-        gameRef.current?.selectArena(arenaIndex)
-        setRoomPhase('fighting')
-        setStarted(true)
-        gameRef.current?.startOnline(
-          input => transport.send({ type: 'input', input }),
-          (weapon, aimYaw, aimPitch) => transport.send({ type: 'fire', shotId: ++shotSequenceRef.current, weapon, aimYaw, aimPitch }),
-          () => transport.send({ type: 'reload' }),
-          weapon => transport.send({ type: 'switch_weapon', weapon })
-        )
-        onlineModeRef.current = true
-      } else if (message.type === 'input') {
-        gameRef.current?.applyRemoteInput(message.input)
-      } else if (message.type === 'fire') {
-        gameRef.current?.applyRemoteFire()
-      } else if (message.type === 'resume_state') {
-        setMatchEndsAt(message.matchEndsAt ?? 0)
-        if (!onlineModeRef.current) {
-          gameRef.current?.startOnline(
-            input => transport.send({ type: 'input', input }),
-            (weapon, aimYaw, aimPitch) => transport.send({ type: 'fire', shotId: ++shotSequenceRef.current, weapon, aimYaw, aimPitch }),
-            () => transport.send({ type: 'reload' }),
-            weapon => transport.send({ type: 'switch_weapon', weapon })
-          )
-          onlineModeRef.current = true
-        }
-        gameRef.current?.applyOnlineResume(message.health, message.phase, message.roundWins, message.opponentWins, message.x, message.z, message.lastInputSeq, message.opponentHealth, message.yaw, message.pitch)
-        if (pendingResumeLoadoutRef.current) {
-          const loadout = pendingResumeLoadoutRef.current
-          gameRef.current?.applyOnlineLoadout(loadout.weapon, loadout.ammo, loadout.reserveAmmo, loadout.reloading)
-          pendingResumeLoadoutRef.current = null
-        }
-        setRoomPhase(message.phase === 'fighting' ? 'fighting' : message.phase === 'ready' || message.phase === 'round_break' || message.phase === 'finished' ? 'ready' : 'waiting')
-        setStarted(message.phase === 'fighting' || message.phase === 'round_break')
-      } else if (message.type === 'loadout_update') {
-        if (onlineModeRef.current) gameRef.current?.applyOnlineLoadout(message.weapon, message.ammo, message.reserveAmmo, message.reloading)
-        else pendingResumeLoadoutRef.current = message
-      } else if (message.type === 'switch_weapon') {
-        gameRef.current?.applyRemoteWeaponSwitch(message.weapon)
-      } else if (message.type === 'reload') {
-        gameRef.current?.applyRemoteReload(message.weapon)
-      } else if (message.type === 'shot_result') {
-        if (!message.accepted) gameRef.current?.rejectOnlineShot()
-        else gameRef.current?.applyOnlineShotResult(message.damage > 0, message.damage, message.targetHealth, message.hitZone)
-      } else if (message.type === 'health_update') {
-        gameRef.current?.applyOnlineDamage(message.health, message.damage, message.hitZone)
-      } else if (message.type === 'round_ended') {
-        gameRef.current?.applyOnlineRoundResult(message.roundNumber, message.winnerPlayerId === myPlayerId)
-        setRoomPhase('ready')
-        setStarted(true)
-      } else if (message.type === 'round_started') {
-        gameRef.current?.startOnlineRound(message.roundNumber)
-        setRoomPhase('fighting')
-        setStarted(true)
-      } else if (message.type === 'match_ended') {
-        gameRef.current?.applyOnlineMatchResult(message.winnerPlayerId === myPlayerId)
-        setMatchEndsAt(0)
-        setStarted(false)
-      } else if (message.type === 'error') {
-        setRoomError(message.message)
-      }
-    })
-    transport.onStateChange(connection => {
-      if (connection === 'connecting') setRoomPhase('connecting')
-      if (connection === 'connected') setRoomError('')
-      if (connection === 'disconnected') {
-        if (transport.reconnecting) {
-          setRoomPhase('connecting')
-          setRoomError('Связь потеряна. Восстанавливаем подключение к матчу…')
-        } else {
-          setRoomPhase('idle')
-          gameRef.current?.stopOnline()
-          onlineModeRef.current = false
-          try { sessionStorage.removeItem(resumeStorageKey) } catch { /* storage may be unavailable */ }
-          setStarted(false)
-          setRoomError('Не удалось восстановить соединение. Попробуйте снова войти в комнату.')
-        }
-      }
-    })
-    try {
-      await transport.connect()
-      setRoomPhase('waiting')
-    } catch (error) {
-      if (!transport.reconnecting) {
-        setRoomPhase('idle')
-        setRoomError(error instanceof Error ? error.message : 'Unable to connect')
-      } else {
-        setRoomPhase('connecting')
-        setRoomError('Сервер временно недоступен. Повторяем подключение…')
-      }
-    }
-  }
-
-  const chooseHero = (hero: 'VOLT' | 'VEX') => {
-    setSelectedHero(hero)
-    try { localStorage.setItem('aog-selected-hero', hero) } catch { /* selection remains active for this session */ }
-  }
-
-  const playSolo = () => {
-    leaveRoom()
-    gameRef.current?.selectArena(selectedArena)
-    gameRef.current?.start()
-    setStarted(true)
-  }
-
-  const createRoom = async () => {
-    try {
-      setRoomError('')
-      setRoomPhase('connecting')
-      const auth = await authenticateTelegram()
-      setDisplayName(auth.displayName)
-      const room = await createDuelRoom(auth.ticket)
-      const url = new URL(room.websocketUrl)
-      url.searchParams.set('name', auth.displayName.trim().slice(0, 20) || 'PLAYER')
-      const botUsername = import.meta.env.VITE_TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, '')
-      const invite = botUsername
-        ? new URL(`https://t.me/${botUsername}?startapp=room_${room.roomCode}`)
-        : new URL(window.location.href)
-      if (!botUsername) invite.searchParams.set('room', room.roomCode)
-      setInviteLink(invite.toString())
-      await connectToRoom(url.toString(), room.roomCode)
-    } catch (error) {
-      setRoomPhase('idle')
-      setRoomError(error instanceof Error ? error.message : 'Could not create room')
-    }
-  }
-
-  const joinRoom = async (code: string, playerName = displayName) => {
-    try {
-      const normalizedCode = code.trim().toUpperCase()
-      const url = duelRoomWebSocketUrl(normalizedCode, playerName)
-      const botUsername = import.meta.env.VITE_TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, '')
-      const invite = botUsername
-        ? new URL(`https://t.me/${botUsername}?startapp=room_${normalizedCode}`)
-        : new URL(window.location.href)
-      if (!botUsername) invite.searchParams.set('room', normalizedCode)
-      setInviteLink(invite.toString())
-      await connectToRoom(url, normalizedCode)
-    } catch (error) {
-      setRoomError(error instanceof Error ? error.message : 'Could not join room')
-    }
-  }
-
-  useEffect(() => {
-    const telegram = (window as Window & { Telegram?: { WebApp?: { initDataUnsafe?: { start_param?: string; user?: { first_name?: string; username?: string } } } } }).Telegram?.WebApp
-    const telegramUser = telegram?.initDataUnsafe?.user
-    const startParam = telegram?.initDataUnsafe?.start_param ?? new URLSearchParams(window.location.search).get('tgWebAppStartParam') ?? ''
-    const startRoom = startParam.match(/^room_([A-HJ-NP-Z2-9]{6})$/i)?.[1]
-    const inviteCode = startRoom ?? new URLSearchParams(window.location.search).get('room')
-    const launchName = telegramUser?.first_name || telegramUser?.username || displayName
-    if (telegramUser?.first_name || telegramUser?.username) setDisplayName(launchName)
-    try {
-      const raw = sessionStorage.getItem(resumeStorageKey)
-      if (raw) {
-        const saved = JSON.parse(raw) as { url?: unknown; roomCode?: unknown; displayName?: unknown }
-        const savedCode = typeof saved.roomCode === 'string' ? saved.roomCode.toUpperCase() : ''
-        const inviteMatches = !inviteCode || inviteCode.toUpperCase() === savedCode
-        if (inviteMatches && typeof saved.url === 'string' && typeof saved.roomCode === 'string' && /^[A-HJ-NP-Z2-9]{6}$/i.test(saved.roomCode)) {
-          if (typeof saved.displayName === 'string') setDisplayName(saved.displayName)
-          const invite = new URL(window.location.href)
-          invite.searchParams.set('room', saved.roomCode)
-          setInviteLink(invite.toString())
-          void connectToRoom(saved.url, saved.roomCode)
-          return
-        }
-        if (!inviteMatches) sessionStorage.removeItem(resumeStorageKey)
-      }
-    } catch { /* ignore malformed or unavailable session storage */ }
-    if (inviteCode && /^[A-HJ-NP-Z2-9]{6}$/i.test(inviteCode)) void joinRoom(inviteCode, launchName)
-  }, [])
-
-  const setReady = () => {
-    try {
-      transportRef.current?.send({ type: 'set_ready', ready: true, durationSeconds: selectedMatchDuration, arenaId: (['skyline-golden-hour', 'ironworks-dusk', 'neon-district-night'] as const)[selectedArena] })
-    } catch (error) {
-      setRoomError(error instanceof Error ? error.message : 'Could not set ready')
-    }
-  }
-
-  const leaveRoom = () => {
-    transportRef.current?.close()
-    gameRef.current?.stopOnline()
-    onlineModeRef.current = false
-    try { sessionStorage.removeItem(resumeStorageKey) } catch { /* storage may be unavailable */ }
-    transportRef.current = null
-    setRoomCode('')
-    setInviteLink('')
-    setRoomPlayers([])
-    setMyPlayerId('')
-    setRoomPhase('idle')
-    setMatchEndsAt(0)
-    setNetworkLatency(null)
-    setRoomError('')
-  }
-
-  const shareInvite = async () => {
-    if (!inviteLink) return
-    const telegram = (window as Window & { Telegram?: { WebApp?: { openTelegramLink?: (url: string) => void } } }).Telegram?.WebApp
-    const shareText = 'Join my ARENA OF GLORY rooftop duel!'
-    try {
-      if (telegram?.openTelegramLink) {
-        const shareUrl = new URL('https://t.me/share/url')
-        shareUrl.searchParams.set('url', inviteLink)
-        shareUrl.searchParams.set('text', shareText)
-        telegram.openTelegramLink(shareUrl.toString())
-      } else if (navigator.share) {
-        await navigator.share({ title: 'ARENA OF GLORY — Duel invitation', text: shareText, url: inviteLink })
-      } else {
-        await navigator.clipboard.writeText(inviteLink)
-        setRoomError('Invite link copied. Send it to your friend.')
-      }
-    } catch (error) {
-      if (error instanceof Error && error.name !== 'AbortError') setRoomError('Could not share the invite link.')
-    }
-  }
-
-  const fire = () => gameRef.current?.shoot()
-  const reload = () => gameRef.current?.reload()
-  const move = (key: string, pressed: boolean) => gameRef.current?.setTouchKey(key, pressed)
-  const timerLabel = `${Math.floor(matchSecondsLeft / 60).toString().padStart(2, '0')}:${(matchSecondsLeft % 60).toString().padStart(2, '0')}`
-
-  return (
-    <main className="game-shell">
-      {state.damageFlashId > 0 && <div key={state.damageFlashId} className="damage-flash" />}
-      {state.hitFeedback && <div key={state.hitFeedbackId} className={`hit-feedback${state.hitFeedback === 'HEADSHOT' ? ' is-headshot' : ''}`}><span className="hit-crosshair">✣</span><b>{state.hitFeedback}</b></div>}
-      <div className="scene" ref={mountRef} />
-      <div className="vignette" />
-      <header className="topbar">
-        <div className="brand"><span className="brand-mark">A</span><div><b>ARENA <i>OF</i> GLORY</b><small>ROOFTOP COMBAT // SECTOR 07</small></div></div>
-        <div className="topbar-right">
-          {roomPhase !== 'idle' && <div className={`network-tag ${roomPhase === 'connecting' ? 'is-connecting' : networkLatency === null ? 'is-syncing' : networkLatency < 90 ? 'is-good' : networkLatency < 180 ? 'is-fair' : 'is-poor'}`} title="Задержка измеряется heartbeat-пакетами до игрового сервера">
-            <span className="network-dot" />
-            <span>{roomPhase === 'connecting' ? 'RECONNECTING' : networkLatency === null ? 'SYNCING' : `${networkLatency} MS`}</span>
-            <small>{networkLatency === null ? 'NETWORK' : networkLatency < 90 ? 'GOOD' : networkLatency < 180 ? 'FAIR' : 'HIGH PING'}</small>
-          </div>}
-          <div className="match-tag"><span className="live-dot" /> {matchEndsAt > 0 ? timerLabel : `${selectedMatchDuration / 60}:00 MATCH`} <strong>{state.roundsWon} : {state.roundsLost}</strong></div>
+    <section className="game-layout">
+      <aside className="left-rail">
+        <div className="panel hero-card">
+          <div className="panel-label">ТВОЙ ГЕРОЙ <span>✦</span></div>
+          <div className="hero-portrait" style={{'--hero-color':hero.color} as React.CSSProperties}><div className={'portrait-silhouette '+hero.id}></div><span className="portrait-class">{hero.name.toUpperCase()}</span></div>
+          <h2>{hero.title}</h2><p className="hero-description">{hero.description}</p>
+          <div className="stat-line"><span>ЗДОРОВЬЕ</span><strong>{Math.ceil(hud.hp)} / {hud.maxHp}</strong></div>
+          <div className="bar health"><span style={{width:hpPercent+'%'}}></span></div>
+          <div className="stat-line"><span>ОПЫТ</span><strong>{hud.xp} / {hud.xpNext}</strong></div>
+          <div className="bar experience"><span style={{width:xpPercent+'%'}}></span></div>
+          <div className="hero-stats"><div><b>{hero.damage+(hud.level-1)}</b><small>УРОН</small></div><div><b>{hero.speed}</b><small>СКОРОСТЬ</small></div><div><b>{hud.level}</b><small>УРОВЕНЬ</small></div></div>
         </div>
-      </header>
-
-      <section className="hud">
-        <div className={`fighter-card player-card${state.health <= 60 ? ' is-critical' : ''}`}>
-          <div className="fighter-card-top"><span className={`fighter-avatar ${selectedHero === "VOLT" ? "volt-avatar" : "vex-avatar"}`}>{selectedHero === "VOLT" ? "V" : "X"}</span><div className="fighter-label"><span>YOU // {selectedHero}</span><strong>{displayName.trim() || 'PLAYER'}</strong></div><b className="health-value">{state.health}<small>/200</small></b></div>
-          <div className="health-track"><span style={{ width: Math.max(0, Math.min(100, state.health / 2)) + '%' }} /></div>
-          <div className="health-caption"><span>VITALITY</span><span>{state.health <= 60 ? 'CRITICAL' : state.health <= 120 ? 'WOUNDED' : 'COMBAT READY'}</span></div>
+        <div className="panel resources"><div><span className="resource-icon gold">◈</span><span>ЗОЛОТО</span><b>{hud.gold}</b></div><div><span className="resource-icon soul">✧</span><span>ДУШИ</span><b>{hud.kills}</b></div></div>
+        <div className="panel nav-panel">
+          <button className={menu==='inventory'?'selected':''} onClick={()=>setMenu(menu==='inventory'?'none':'inventory')}><span>▤</span> ИНВЕНТАРЬ <b>{hud.inventory.length}</b></button>
+          <button className={menu==='bestiary'?'selected':''} onClick={()=>setMenu(menu==='bestiary'?'none':'bestiary')}><span>♜</span> БЕСТИАРИЙ</button>
+          <button className={menu==='leaderboard'?'selected':''} onClick={()=>setMenu(menu==='leaderboard'?'none':'leaderboard')}><span>♛</span> РЕЙТИНГ</button>
         </div>
-        <div className="versus"><span>VS</span></div>
-        <div className={`fighter-card enemy-card${state.enemyHealth <= 60 ? ' is-critical' : ''}`}>
-          <div className="fighter-card-top"><span className={`fighter-avatar ${selectedHero === "VOLT" ? "vex-avatar" : "volt-avatar"}`}>{selectedHero === "VOLT" ? "X" : "V"}</span><div className="fighter-label"><span>RIVAL // {selectedHero === "VOLT" ? "VEX" : "VOLT"}</span><strong>{roomPlayers.find(player => player.playerId !== myPlayerId)?.displayName ?? 'RIVAL'}</strong></div><b className="health-value">{state.enemyHealth}<small>/200</small></b></div>
-          <div className="health-track"><span style={{ width: Math.max(0, Math.min(100, state.enemyHealth / 2)) + '%' }} /></div>
-          <div className="health-caption"><span>VITALITY</span><span>{state.enemyHealth <= 60 ? 'CRITICAL' : state.enemyHealth <= 120 ? 'WOUNDED' : 'COMBAT READY'}</span></div>
+      </aside>
+
+      <section className="arena-column">
+        <div className="arena-topline"><span><i className="live-dot"></i> {started?'ИСПЫТАНИЕ АКТИВНО':'АРЕНА ОЖИДАЕТ ГЕРОЯ'}</span><span>{hud.boss?'⚠ БОСС ЭТАЖА':(started?hud.remaining+' ПРОТИВНИКОВ':'ПЕРВЫЙ ЭТАЖ')}</span></div>
+        <div className="arena-frame"><div ref={mountRef} className="game-mount"></div>
+          {!started&&<div className="arena-overlay"><div className="rune">✦</div><div className="overlay-kicker">THE TOWER REMEMBERS</div><h2>ПРИМИ СВОЮ СУДЬБУ</h2><p>Выбери героя и начни восхождение.<br/>Башня не прощает ошибок.</p><button className="primary-button" onClick={()=>setShowClasses(true)}>ВЫБРАТЬ ГЕРОЯ <span>↗</span></button></div>}
+          {hud.cleared&&<div className="battle-result"><div className="result-mark">✦</div><span>ЭТАЖ {hud.floor} ЗАЧИЩЕН</span><h2>ТЫ ВЫЖИЛ</h2><p>Награда добавлена в инвентарь. Следующий этаж будет опаснее.</p><button className="primary-button" onClick={()=>{setReward(null);emit('tower:next-floor');}}>ПОДНЯТЬСЯ ВЫШЕ <span>↗</span></button></div>}
+          {hud.gameOver&&<div className="battle-result defeat"><div className="result-mark">☠</div><span>ВОСХОЖДЕНИЕ ОКОНЧЕНО</span><h2>ТЫ ПАЛ</h2><p>Башня забрала ещё одну душу. Попробуй другую тактику.</p><button className="primary-button" onClick={()=>{emit('tower:restart');setReward(null);}}>ПОПРОБОВАТЬ СНОВА <span>↻</span></button></div>}
+          {hud.boss&&!hud.cleared&&started&&<div className="boss-warning">⚠ ПРИСУТСТВУЕТ ХРАНИТЕЛЬ ЭТАЖА</div>}
+        </div>
+        <div className="arena-controls">
+          <div className="control-hint"><span>WASD / ↑↓←→</span> ДВИЖЕНИЕ <i></i><span>SPACE</span> АТАКА <i></i><span>SHIFT</span> УКЛОНЕНИЕ</div>
+          <div className="mobile-controls">
+            <div className="joystick" onPointerDown={moveStart} onPointerMove={e=>{if(e.buttons)updateStick(e);}} onPointerUp={moveEnd} onPointerCancel={moveEnd}><div className="stick-base"><div className="stick-knob" style={{transform:'translate('+joystick.x*25+'px,'+joystick.y*25+'px)'}}></div></div></div>
+            <div className="action-buttons"><button className="action-button attack" onPointerDown={e=>{e.preventDefault();emit('tower:attack');}}><b>⚔</b><small>АТАКА</small></button><button className="action-button ability" onPointerDown={e=>{e.preventDefault();emit('tower:ability');}}><b>✦</b><small>НАВЫК</small></button><button className="action-button dodge" onPointerDown={e=>{e.preventDefault();emit('tower:dodge');}}><b>➤</b><small>РЫВОК</small></button><button className="action-button potion" onPointerDown={e=>{e.preventDefault();emit('tower:potion');}}><b>♧</b><small>ЗЕЛЬЕ</small></button></div>
+          </div>
         </div>
       </section>
 
-      <div className="objective"><span className="objective-icon"><Crosshair size={15}/></span><div><b>{state.arenaName}</b><small>{roomPhase === 'fighting' ? 'LIVE ONLINE DUEL // MATCH CLOCK' : 'ROUND WINS // MATCH CLOCK'}</small></div></div>
+      <aside className="right-rail">
+        <div className="panel objective-panel"><div className="panel-label">ЗАДАНИЕ <span>01</span></div><div className="objective-icon">⚔</div><h3>ОЧИСТИТЬ ЭТАЖ</h3><p>Уничтожь всех существ, охраняющих проход наверх.</p><div className="objective-progress"><span style={{width:(hud.remaining===0?'100%':Math.min(92,hud.kills%5*18)+'%')}}></span></div><div className="objective-foot"><span>УБИЙСТВА</span><b>{hud.kills}</b></div></div>
+        <div className="panel loot-panel"><div className="panel-label">ПОСЛЕДНЯЯ НАХОДКА <span>✧</span></div>{hud.inventory.length?<div className="loot-preview"><div className="loot-icon" style={{color:hud.inventory[hud.inventory.length-1].color}}>{hud.inventory[hud.inventory.length-1].icon}</div><div><b>{hud.inventory[hud.inventory.length-1].name}</b><small>{hud.inventory[hud.inventory.length-1].rarity}</small></div></div>:<div className="empty-loot"><span>◇</span><p>Сокровища ждут<br/>тех, кто выживет.</p></div>}<button className="text-button" onClick={()=>setMenu('inventory')}>ОТКРЫТЬ ИНВЕНТАРЬ ↗</button></div>
+        <div className="panel tower-record"><div className="panel-label">ЛИЧНЫЙ РЕКОРД <span>♛</span></div><strong>{started?Math.max(hud.floor,Number(localStorage.getItem('tod-best')||0)):'—'}</strong><small>МАКСИМАЛЬНЫЙ ЭТАЖ</small><p>Рейтинг станет доступен после подключения серверного профиля.</p></div>
+      </aside>
+    </section>
 
-      <div className="weapon-panel">
-        <div className="weapon-icon"><span>✦</span><small>LOADOUT</small></div>
-        <div className="weapon-info"><b>{({ pistol: 'VX-9 SIDEARM', rifle: 'AR-4 STRIKER', shotgun: 'BREACH-12', sniper: 'M-90 LONGSHOT' })[state.weapon]}</b><small>{({ pistol: 'SEMI-AUTO // 9MM', rifle: 'FULL-AUTO // 5.56MM', shotgun: 'PUMP ACTION // 12 GA', sniper: 'BOLT ACTION // .308' })[state.weapon]}</small></div>
-        <div className={`ammo${state.ammo <= 3 ? ' ammo-low' : ''}`}><b>{String(state.ammo).padStart(2, '0')}</b><small>/ {String(state.reserveAmmo).padStart(3, '0')}</small></div>
-        <button className={`reload-btn${state.reloading ? " is-reloading" : ""}`} onClick={reload} aria-label="Перезарядить" disabled={state.reloading}><RotateCcw size={17}/>{state.reloading && <small>RELOAD</small>}</button>
-        <button className="weapon-switch" onClick={() => gameRef.current?.switchWeapon()} aria-label="Сменить оружие">SWAP</button>
-      </div>
+    {showClasses&&<div className="modal-backdrop"><div className="class-modal"><div className="modal-eyebrow">ВЫБОР ПУТИ · ШЕСТЬ СУДЕБ</div><h2>КТО ВОЙДЁТ В БАШНЮ?</h2><p className="modal-copy">Выбери класс. Изменить решение во время восхождения нельзя.</p><div className="class-grid">{HERO_CLASSES.map(h=><button key={h.id} className={'class-card '+(selectedHero===h.id?'active':'')} onClick={()=>chooseHero(h.id)} style={{'--hero-color':h.color,'--hero-accent':h.accent} as React.CSSProperties}><div className={'class-art '+h.id}><span>{h.symbol}</span></div><div className="class-info"><b>{h.name}</b><small>{h.role}</small><p>{h.description}</p><div className="class-bars"><i><span style={{width:(h.hp/160*100)+'%'}}></span></i><i><span style={{width:(h.damage/30*100)+'%'}}></span></i><i><span style={{width:(h.speed/220*100)+'%'}}></span></i></div></div><div className="class-select-mark">{selectedHero===h.id?'✓':'+'}</div></button>)}</div><div className="modal-bottom"><span>✦ ТВОЙ ВЫБОР ОПРЕДЕЛИТ СТИЛЬ БОЯ</span><button className="primary-button" onClick={startRun}>ВОЙТИ В БАШНЮ <span>↗</span></button></div></div></div>}
 
-      <div className="controls-hint"><span>W A S D</span> MOVE <span>DRAG</span> AIM <span>C</span> CROUCH <span>Q / E</span> PEEK</div>
-      <div className="touch-controls">
-        <div className="dpad">
-          <button onTouchStart={() => move('KeyW', true)} onTouchEnd={() => move('KeyW', false)} onMouseDown={() => move('KeyW', true)} onMouseUp={() => move('KeyW', false)}>▲</button>
-          <div><button onTouchStart={() => move('KeyA', true)} onTouchEnd={() => move('KeyA', false)} onMouseDown={() => move('KeyA', true)} onMouseUp={() => move('KeyA', false)}>◀</button><button onTouchStart={() => move('KeyS', true)} onTouchEnd={() => move('KeyS', false)} onMouseDown={() => move('KeyS', true)} onMouseUp={() => move('KeyS', false)}>▼</button><button onTouchStart={() => move('KeyD', true)} onTouchEnd={() => move('KeyD', false)} onMouseDown={() => move('KeyD', true)} onMouseUp={() => move('KeyD', false)}>▶</button></div>
-        </div>
-        <div className="action-buttons"><button className="stance-btn" onClick={() => gameRef.current?.crouch()}><span>↓</span><small>CROUCH</small></button><button className="stance-btn" onClick={() => gameRef.current?.peek(-1)}><span>↶</span><small>PEEK</small></button><button className="aim-btn" onClick={() => gameRef.current?.aim()}><Crosshair size={20}/><small>AIM</small></button><button className="fire-btn" onTouchStart={fire} onMouseDown={fire}><Zap size={25}/><small>FIRE</small></button></div>
-      </div>
+    {menu!=='none'&&<div className="side-modal"><div className="side-modal-head"><div><span className="eyebrow">ХРАНИЛИЩЕ БАШНИ</span><h2>{menu==='inventory'?'ИНВЕНТАРЬ':menu==='bestiary'?'БЕСТИАРИЙ':'ТАБЛИЦА РЕКОРДОВ'}</h2></div><button onClick={()=>setMenu('none')}>×</button></div>{menu==='inventory'?<div className="inventory-list">{hud.inventory.length?hud.inventory.map(item=><div className="inventory-item" key={item.id}><span className="item-icon" style={{color:item.color}}>{item.icon}</span><div><b>{item.name}</b><small>{item.rarity} · {item.kind==='weapon'?'ОРУЖИЕ':item.kind==='armor'?'БРОНЯ':item.kind==='potion'?'ЗЕЛЬЕ':'АРТЕФАКТ'}</small><p>{item.description}</p></div><button onClick={()=>useItem(item)}>{item.kind==='potion'?'ИСПОЛЬЗОВАТЬ':'НАЙДЕНО'}</button></div>):<p className="empty-state">Пока пусто. Очисти первый этаж, чтобы получить первую награду.</p>}</div>:menu==='bestiary'?<div className="inventory-list">{['Костяной страж','Пещерный гоблин','Культист пепла','Чёрная вдова','Проклятый дух','Повелитель костей','Пожиратель душ','Король Бездны'].map((name,i)=><div className="inventory-item" key={name}><span className="item-icon monster-icon">{['☠','♟','✦','♧','◉','♜','◈','♛'][i]}</span><div><b>{name}</b><small>{i>4?'БОСС':'МОНСТР'} · {i<5?'ОБЫЧНЫЙ':'ЛЕГЕНДАРНЫЙ'}</small><p>{i<5?'Обитатель нижних ярусов Башни. Изучай дистанцию и момент атаки.':'Хранитель, чьи атаки меняют ход сражения.'}</p></div></div>)}</div>:<div className="leaderboard-list"><div className="leaderboard-row"><b>01</b><span>Ты — Путник</span><strong>{started?hud.floor:'—'} этаж</strong></div><p className="empty-state">Глобальный рейтинг появится после подключения серверных профилей. Локальный рекорд сохраняется на этом устройстве.</p></div>}</div>}
 
-      {!started && <div className="start-overlay"><div className="lobby-card">
-        <div className="eyebrow">REAL PLAYERS. ONE ROOFTOP.</div>
-        <h1>PRIVATE<br/><em>DUEL.</em></h1>
-        <p>Create a private room and send your friend an invite link. Open a friend's link to join their duel.</p>
-        <div className="hero-select-heading"><span>01 / CHOOSE YOUR FIGHTER</span><i>ROOFTOP DIVISION</i></div>
-        <div className="hero-select-grid">
-          <button type="button" className={`hero-select-card hero-volt${selectedHero === "VOLT" ? " is-selected" : ""}`} onClick={() => chooseHero("VOLT")} aria-pressed={selectedHero === "VOLT"}>
-            <span className="hero-card-index">A // 01</span><span className="hero-sigil">V</span><span className="hero-card-name">VOLT</span><span className="hero-card-role">THE ALL-ROUNDER</span><span className="hero-card-desc">Bold. Precise. Unbreakable.</span>
-            <span className="hero-stat"><i>POWER</i><b><u style={{width:"82%"}} /></b></span><span className="hero-stat"><i>SPEED</i><b><u style={{width:"76%"}} /></b></span><span className="hero-stat"><i>CONTROL</i><b><u style={{width:"88%"}} /></b></span>
-            <span className="hero-select-state">{selectedHero === "VOLT" ? "✓ SELECTED" : "SELECT FIGHTER"}</span>
-          </button>
-          <button type="button" className={`hero-select-card hero-vex${selectedHero === "VEX" ? " is-selected" : ""}`} onClick={() => chooseHero("VEX")} aria-pressed={selectedHero === "VEX"}>
-            <span className="hero-card-index">B // 02</span><span className="hero-sigil">X</span><span className="hero-card-name">VEX</span><span className="hero-card-role">THE STRIKE SPECIALIST</span><span className="hero-card-desc">Fast. Fearless. Relentless.</span>
-            <span className="hero-stat"><i>POWER</i><b><u style={{width:"74%"}} /></b></span><span className="hero-stat"><i>SPEED</i><b><u style={{width:"94%"}} /></b></span><span className="hero-stat"><i>CONTROL</i><b><u style={{width:"78%"}} /></b></span>
-            <span className="hero-select-state">{selectedHero === "VEX" ? "✓ SELECTED" : "SELECT FIGHTER"}</span>
-          </button>
-        </div>
-        <div className="arena-select-heading"><span>02 / SELECT YOUR ARENA</span><i>THREE COMBAT ZONES</i></div>
-        <div className="arena-select-grid">
-          {arenaChoices.map((arena, index) => <button type="button" key={arena} className={"arena-select-card arena-choice-" + index + (selectedArena === index ? " is-selected" : "")} onClick={() => { setSelectedArena(index); try { localStorage.setItem("aog-selected-arena", String(index)) } catch { /* session selection remains active */ } }} aria-pressed={selectedArena === index}>
-            <span className="arena-choice-index">0{index + 1} / COMBAT ZONE</span><b>{arena.split(" // ")[0]}</b><small>{arena.split(" // ")[1]}</small><i>{selectedArena === index ? "✓ SELECTED" : "CHOOSE ARENA"}</i>
-          </button>)}
-        </div>
-        <div className="lobby-label">MATCH LENGTH</div>
-        <div className="arena-select-grid" style={{ marginBottom: 16 }}>
-          {[300, 600].map(seconds => <button type="button" key={seconds} className={`arena-select-card${selectedMatchDuration === seconds ? ' is-selected' : ''}`} onClick={() => setSelectedMatchDuration(seconds as 300 | 600)} aria-pressed={selectedMatchDuration === seconds}>
-            <span className="arena-choice-index">{seconds === 300 ? 'QUICK MATCH' : 'FULL MATCH'}</span><b>{seconds / 60} MIN</b><small>{seconds === 300 ? 'FAST ROOFTOP DUEL' : 'LONG-FORM DUEL'}</small><i>{selectedMatchDuration === seconds ? '✓ SELECTED' : 'CHOOSE LENGTH'}</i>
-          </button>)}
-        </div>
-        <label className="lobby-label">PLAYER NAME</label>
-        <input className="lobby-input" value={displayName} maxLength={20} onChange={event => setDisplayName(event.target.value)} placeholder="Your name" />
-        {roomPhase === 'idle' && <>
-          <button className="lobby-primary" onClick={playSolo}>PLAY SOLO <span>→</span></button>
-          <button className="lobby-secondary" style={{ marginTop: 10 }} onClick={createRoom}>CREATE ONLINE DUEL</button>
-        </>}
-        {roomPhase !== 'idle' && <div className="room-status">
-          <div className="room-status-line"><span className={roomPhase === 'connecting' ? 'status-dot connecting' : 'status-dot'} />{roomPhase === 'connecting' ? 'CONNECTING TO DUEL SERVER' : roomPhase === 'fighting' ? 'BOTH PLAYERS READY' : 'ROOM CONNECTED'}</div>
-          <div className="room-code-label">PRIVATE INVITATION</div>
-          <button className="lobby-primary invite-button" onClick={shareInvite}>SHARE INVITE LINK <span>↗</span></button>
-          <div className="room-player-list">{[0, 1].map(index => {
-            const player = roomPlayers[index]
-            return <div className="room-player" key={index}><span className="player-slot">{index + 1}</span><div><b>{player?.displayName ?? (index === 0 ? 'WAITING FOR YOU' : 'WAITING FOR OPPONENT')}</b><small>{player ? (player.ready ? 'READY' : 'CONNECTED') : 'NOT CONNECTED'}</small></div><i className={player?.ready ? 'player-ready' : ''}>{player?.ready ? '✓' : '—'}</i></div>
-          })}</div>
-          {roomPhase !== 'fighting' && roomPhase !== 'connecting' && !roomPlayers.some(player => player.playerId === myPlayerId && player.ready) && <button className="lobby-primary" onClick={setReady}>I'M READY <span>→</span></button>}
-          <p className="lobby-note">Live player movement, manual aim, server-validated hits and a synchronized match clock.</p>
-          <button className="lobby-secondary" onClick={leaveRoom}>LEAVE ROOM</button>
-        </div>}
-        {roomError && <div className="lobby-error">{roomError}</div>}
-        <small className="lobby-footnote">SOLO TRAINING // ONLINE PVP</small>
-      </div></div>}
-      {state.status !== 'FIGHT' && <div className="result-overlay"><div className="eyebrow">{state.status === 'ROUND_BREAK' ? `ROUND ${state.roundNumber} COMPLETE` : 'MATCH COMPLETE'}</div><h2>{state.status === 'ROUND_BREAK' ? (state.roundsWon > state.roundsLost ? 'ROUND WON' : 'ROUND LOST') : (state.status === 'VICTORY' ? 'VICTORY' : 'DEFEAT')}</h2><p className="round-score">{state.roundsWon} <span>—</span> {state.roundsLost}</p>{state.status === 'ROUND_BREAK' ? <button onClick={() => { if (roomCode) { try { transportRef.current?.send({ type: 'continue_round' }) } catch (error) { setRoomError(error instanceof Error ? error.message : 'Could not ready up') } } else gameRef.current?.continueRound() }}>NEXT ROUND <span>→</span></button> : <button onClick={() => { gameRef.current?.reset(); setStarted(true) }}>REMATCH</button>}</div>}
-      <footer className="footer"><span><Shield size={13}/> {roomPhase === 'fighting' ? 'ONLINE DUEL // INPUT RELAY' : 'TRAINING SIMULATION'}</span><span>ARENA OF GLORY <b>© 2026</b></span><button onClick={() => setMuted(!muted)}>{muted ? <VolumeX size={15}/> : <Volume2 size={15}/>}</button></footer>
-    </main>
-  )
+    {reward&&<div className="reward-toast"><span className="reward-icon" style={{color:reward.color}}>{reward.icon}</span><div><small>ПОЛУЧЕНА НАГРАДА · {reward.rarity.toUpperCase()}</small><b>{reward.name}</b><p>{reward.description}</p></div><button onClick={()=>setReward(null)}>×</button></div>}
+    <footer className="footer-line"><span>© TOWER OF DOOM</span><span>НЕ ДОВЕРЯЙ ТИШИНЕ</span><span>ОДИНОЧНОЕ ВОСХОЖДЕНИЕ · BUILD 0.2</span></footer>
+  </main>;
 }
+
+export default App;

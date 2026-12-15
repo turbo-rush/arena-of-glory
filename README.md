@@ -1,20 +1,31 @@
-# ARENA OF GLORY
+# TOWER OF DOOM
 
-Mobile-first 3D rooftop combat game built with React, Three.js and Vite. Visual direction: docs/VISUAL_BIBLE.md.
+Mobile-first 2D Dark Fantasy action RPG built with React, TypeScript, Phaser 3 and Vite.
 
-## Current game systems
-- VOLT and VEX selectable fighter identities with rigged GLB desktop/mobile assets.
-- Three selectable combat zones: SKYLINE // GOLDEN HOUR, IRONWORKS // DUSK and NEON DISTRICT // NIGHT.
-- Third-person rooftop combat, cover, aiming, crouch/peek, weapon switching, reloads, hit feedback and best-of-five training rounds.
-- Mobile touch controls and desktop keyboard controls.
-- Private two-player room protocol using a Cloudflare Worker and Durable Objects, with room codes, Telegram deep links, ready-up, replicated input, server-side shot/damage/ammo handling and short-window reconnect.
-- Telegram Mini App launch and invite sharing.
+## Current playable foundation
+- Six selectable hero classes: Mage, Knight, Archer, Swordsman, Barbarian and Mercenary.
+- Top-down pixel-art dungeon arena generated from original code-drawn textures.
+- Real-time movement, melee/ranged combat, dodge, class abilities and enemy projectiles.
+- Five enemy archetypes and floor guardians on every fifth floor.
+- Procedural enemy scaling, themed tower floors, XP, levels, gold and loot.
+- Rarity-based weapons, armor, artifacts and potions.
+- Mobile virtual joystick and touch action controls, plus desktop keyboard controls.
+- Inventory, bestiary, local leaderboard placeholder and floor reward flow.
 
-## Frontend
-Run npm install and npm run build. Deploy the repository root to Vercel. Configure VITE_TELEGRAM_BOT_USERNAME and VITE_DUEL_SERVER_URL (deployed Cloudflare Worker origin).
+## Development
+```bash
+npm install
+npm run dev
+npm run build
+```
 
-## Duel server
-See server/README.md. The Worker is separate from Vercel. Add GitHub Actions secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID to enable automatic Worker deployments.
+## Deployment
+Deploy the repository root to Vercel. Telegram Mini App identity, persistent accounts, authoritative server progression, global leaderboards, seasons and Telegram Stars are planned for later production integration. They are not represented as live services in this build.
 
-## Remaining production milestones
-This is the current playable foundation, not a claim that every planned live-service feature is complete. The simplified hit model still needs full 3D cover/line-of-sight validation and authoritative movement; matchmaking, persistent player accounts, ranked seasons, progression/economy, anti-cheat and verified Telegram identity are not shipped. Online rooms require a deployed Worker and VITE_DUEL_SERVER_URL in Vercel.
+## Architecture
+- `src/game/towerContent.ts`: class, monster, floor and loot data.
+- `src/game/TowerScene.ts`: Phaser real-time combat and floor progression.
+- `src/App.tsx`: responsive game shell, class selection and player UI.
+- `src/style.css`: mobile-first dark fantasy interface.
+
+This branch is the separate TOWER OF DOOM development track. The original Arena of Glory code remains on `main`.

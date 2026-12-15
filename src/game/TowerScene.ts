@@ -1,0 +1,390 @@
+import Phaser from 'phaser';
+import { HERO_CLASSES, BOSSES, monsterForFloor, bossForFloor, rollLoot, type HeroId, type HeroClass, type MonsterDef, type LootItem } from './towerContent';
+
+interface EnemyState {
+  sprite: Phaser.Physics.Arcade.Sprite;
+  def: MonsterDef;
+  hp: number;
+  maxHp: number;
+  nextAttack: number;
+  nextPoison: number;
+}
+
+interface Projectile {
+  shape: Phaser.GameObjects.Arc;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  damage: number;
+}
+
+export interface TowerHud {
+  floor: number;
+  floorName: string;
+  floorSub: string;
+  hp: number;
+  maxHp: number;
+  xp: number;
+  xpNext: number;
+  level: number;
+  gold: number;
+  kills: number;
+  remaining: number;
+  heroId: HeroId;
+  inventory: LootItem[];
+  equipped: string[];
+  cleared: boolean;
+  gameOver: boolean;
+  boss: boolean;
+  abilityReady: boolean;
+}
+
+export default class TowerScene extends Phaser.Scene {
+  private heroDef!: HeroClass;
+  private heroId: HeroId = 'knight';
+  private player!: Phaser.Physics.Arcade.Sprite;
+  private wallGroup!: Phaser.Physics.Arcade.StaticGroup;
+  private enemies: EnemyState[] = [];
+  private projectiles: Projectile[] = [];
+  private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
+  private keys!: Record<string, Phaser.Input.Keyboard.Key>;
+  private moveVector = { x: 0, y: 0 };
+  private floor = 1;
+  private hp = 100;
+  private maxHp = 100;
+  private xp = 0;
+  private xpNext = 100;
+  private level = 1;
+  private gold = 0;
+  private kills = 0;
+  private damageBonus = 0;
+  private hpBonus = 0;
+  private inventory: LootItem[] = [];
+  private equipped: string[] = [];
+  private attackReadyAt = 0;
+  private abilityReadyAt = 0;
+  private dodgeReadyAt = 0;
+  private invulnerableUntil = 0;
+  private shieldUntil = 0;
+  private cleared = false;
+  private gameOver = false;
+  private bossFloor = false;
+  private lastHud = 0;
+
+  constructor() { super('TowerScene'); }
+
+  create() {
+    this.physics.world.setBounds(0, 0, 960, 600);
+    this.cameras.main.setBounds(0, 0, 960, 600);
+    this.createTextures();
+    this.wallGroup = this.physics.add.staticGroup();
+    this.cursors = this.input.keyboard!.createCursorKeys();
+    this.keys = this.input.keyboard!.addKeys('W,A,S,D,SPACE,SHIFT,ONE,TWO,THREE') as Record<string, Phaser.Input.Keyboard.Key>;
+    this.game.events.on('tower:start', this.handleStart, this);
+    this.game.events.on('tower:move', this.handleMove, this);
+    this.game.events.on('tower:attack', this.performAttack, this);
+    this.game.events.on('tower:ability', this.useAbility, this);
+    this.game.events.on('tower:dodge', this.dodge, this);
+    this.game.events.on('tower:potion', this.usePotion, this);
+    this.game.events.on('tower:next-floor', this.nextFloor, this);
+    this.game.events.on('tower:restart', this.restartRun, this);
+    this.drawArena();
+    this.add.text(480, 275, 'ВЫБЕРИ ГЕРОЯ', { fontFamily:'monospace', fontSize:'22px', color:'#e9e1d1', fontStyle:'bold' }).setOrigin(0.5).setDepth(50);
+    this.add.text(480, 310, 'Башня ждёт твоего решения', { fontFamily:'monospace', fontSize:'12px', color:'#8e98a9' }).setOrigin(0.5).setDepth(50);
+  }
+
+  private handleStart(id: HeroId) { this.startRun(id); }
+  private handleMove(value: {x:number;y:number}) { this.moveVector = value; }
+
+  private createTextures() {
+    const make = (key:string, w:number, h:number, draw:(g:Phaser.GameObjects.Graphics)=>void) => {
+      const g = this.make.graphics({ x:0, y:0, add:false });
+      draw(g); g.generateTexture(key,w,h); g.destroy();
+    };
+    make('wall',32,32,g=>{g.fillStyle(0x272d38);g.fillRect(0,0,32,32);g.fillStyle(0x3c4653);g.fillRect(2,2,28,5);g.fillStyle(0x171c26);g.fillRect(2,9,28,21);g.lineStyle(1,0x59606a,0.5);g.strokeRect(1,1,30,30);});
+    HERO_CLASSES.forEach(hero=>{
+      const c = Phaser.Display.Color.HexStringToColor(hero.color).color;
+      const a = Phaser.Display.Color.HexStringToColor(hero.accent).color;
+      make('hero-'+hero.id,32,42,g=>{
+        g.fillStyle(0x0a0c12);g.fillRect(9,3,14,10);g.fillRect(6,13,20,15);g.fillRect(8,27,7,12);g.fillRect(18,27,7,12);g.fillRect(3,15,5,12);g.fillRect(24,15,5,12);
+        g.fillStyle(c);g.fillRect(10,4,12,8);g.fillRect(8,14,16,12);g.fillRect(9,28,5,9);g.fillRect(18,28,5,9);g.fillRect(4,16,4,9);g.fillRect(24,16,4,9);
+        g.fillStyle(a);g.fillRect(12,7,2,2);g.fillRect(18,7,2,2);g.fillRect(11,16,10,2);
+        if(hero.id==='mage'){g.fillStyle(0x2d2454);g.fillTriangle(7,12,16,0,25,12);g.fillStyle(a);g.fillRect(27,8,2,24);g.fillCircle(28,7,4);}
+        if(hero.id==='knight'){g.fillStyle(0xced8df);g.fillRect(8,3,16,4);g.fillRect(5,16,5,12);g.fillStyle(a);g.fillRect(25,18,5,9);}
+        if(hero.id==='archer'){g.lineStyle(2,a);g.beginPath();g.arc(5,20,9,-1.2,1.2);g.strokePath();g.fillStyle(0x513b2b);g.fillRect(22,16,3,13);}
+        if(hero.id==='swordsman'){g.fillStyle(0xe4e1d7);g.fillRect(26,9,3,24);g.fillRect(24,14,7,2);}
+        if(hero.id==='barbarian'){g.fillStyle(0x5c2525);g.fillRect(7,2,18,5);g.fillStyle(a);g.fillRect(25,13,4,18);}
+        if(hero.id==='mercenary'){g.fillStyle(0x242b2b);g.fillRect(9,2,14,5);g.fillStyle(a);g.fillRect(2,17,4,14);g.fillRect(26,17,4,14);}
+      });
+    });
+    ['skeleton','goblin','cultist','spider','wraith','boss'].forEach((type,index)=>{
+      const colors=[0xc9c1ad,0x83a35b,0x9b6bb7,0x80536e,0x61aab3,0xb96b80];
+      make('enemy-'+type, type==='boss'?52:28, type==='boss'?52:28,g=>{
+        const w=type==='boss'?52:28, h=w;
+        g.fillStyle(0x090b10);g.fillRect(w*0.2,h*0.18,w*0.6,h*0.65);
+        g.fillStyle(colors[index]);g.fillRect(w*0.25,h*0.16,w*0.5,h*0.58);
+        g.fillStyle(0x261d25);g.fillRect(w*0.3,h*0.35,w*0.12,h*0.1);g.fillRect(w*0.58,h*0.35,w*0.12,h*0.1);
+        g.fillStyle(0xf5c36a);g.fillRect(w*0.32,h*0.36,w*0.08,h*0.06);g.fillRect(w*0.6,h*0.36,w*0.08,h*0.06);
+        g.fillStyle(colors[index]);g.fillRect(w*0.12,h*0.68,w*0.2,h*0.2);g.fillRect(w*0.68,h*0.68,w*0.2,h*0.2);
+        if(type==='boss'){g.fillStyle(0x5b2638);g.fillTriangle(7,17,13,0,20,17);g.fillTriangle(32,17,39,0,45,17);}
+      });
+    });
+  }
+
+  private drawArena() {
+    const g=this.add.graphics().setDepth(-10);
+    g.fillStyle(0x111722);g.fillRect(0,0,960,600);
+    for(let y=0;y<600;y+=32){for(let x=0;x<960;x+=32){
+      const shade=Phaser.Math.Between(0,4);
+      g.fillStyle(0x171e2a,0.42+shade*0.025);g.fillRect(x+1,y+1,30,30);
+      if(Phaser.Math.Between(0,8)===0){g.lineStyle(1,0x424957,0.35);g.lineBetween(x+7,y+20,x+17,y+14);}
+    }}
+    g.lineStyle(2,0x596170,0.55);g.strokeRect(16,16,928,568);
+    g.fillStyle(0x292f3b);g.fillRect(0,0,960,16);g.fillRect(0,584,960,16);g.fillRect(0,0,16,600);g.fillRect(944,0,16,600);
+    this.wallGroup.clear(true,true);
+    for(let x=16;x<960;x+=32){this.wallGroup.create(x+16,8,'wall');this.wallGroup.create(x+16,592,'wall');}
+    for(let y=16;y<584;y+=32){this.wallGroup.create(8,y+16,'wall');this.wallGroup.create(952,y+16,'wall');}
+    for(let i=0;i<7;i++){
+      const x=Phaser.Math.Between(150,810), y=Phaser.Math.Between(90,510);
+      if(Phaser.Math.Distance.Between(x,y,480,300)<170) continue;
+      g.fillStyle(0x090d14,0.65);g.fillRoundedRect(x-18,y-13,38,34,4);
+      g.fillStyle(0x303b49);g.fillRoundedRect(x-16,y-16,32,30,4);
+      g.fillStyle(0x46515f,0.65);g.fillRect(x-12,y-13,24,4);
+      const block=this.wallGroup.create(x,y,'wall');block.setScale(1.05,1).refreshBody();
+    }
+    for(const [x,y] of [[70,70],[890,70],[70,530],[890,530]]){
+      const flame=this.add.circle(x,y,5,0xff9a52,0.9).setDepth(2);
+      this.add.circle(x,y,12,0xff8a42,0.09).setDepth(1);
+      this.tweens.add({targets:flame,scale:1.45,alpha:0.45,duration:450,yoyo:true,repeat:-1});
+    }
+  }
+
+  startRun(id: HeroId) {
+    this.heroId=id;
+    this.heroDef=HERO_CLASSES.find(h=>h.id===id) ?? HERO_CLASSES[1];
+    this.floor=1;this.level=1;this.xp=0;this.xpNext=100;this.gold=0;this.kills=0;
+    this.damageBonus=0;this.hpBonus=0;this.inventory=[];this.equipped=[];
+    this.maxHp=this.heroDef.hp;this.hp=this.maxHp;this.cleared=false;this.gameOver=false;
+    this.abilityReadyAt=0;this.dodgeReadyAt=0;this.shieldUntil=0;
+    this.spawnFloor();this.emitHud(true);
+  }
+
+  private spawnFloor() {
+    this.cleared=false;this.gameOver=false;this.bossFloor=this.floor%5===0;
+    this.projectiles.forEach(p=>p.shape.destroy());this.projectiles=[];
+    this.enemies.forEach(e=>e.sprite.destroy());this.enemies=[];
+    this.drawArena();
+    if(this.player){this.player.destroy();}
+    this.player=this.physics.add.sprite(480,300,'hero-'+this.heroId);
+    this.player.setDepth(10).setCollideWorldBounds(true);
+    this.player.setScale(1.35);
+    (this.player.body as Phaser.Physics.Arcade.Body).setSize(20,26).setOffset(6,13);
+    this.physics.add.collider(this.player,this.wallGroup);
+    const count=this.bossFloor?1:Math.min(4+Math.floor((this.floor-1)/2),10);
+    for(let i=0;i<count;i++){
+      const def=this.bossFloor?bossForFloor(this.floor):monsterForFloor(this.floor,i);
+      this.spawnEnemy(def,i);
+    }
+    if(this.bossFloor){
+      const minionCount=Math.min(2+Math.floor(this.floor/20),4);
+      for(let i=0;i<minionCount;i++) this.spawnEnemy(monsterForFloor(this.floor,i+2),i+count);
+    }
+    this.add.text(480,28,'ЭТАЖ '+this.floor,{fontFamily:'monospace',fontSize:'14px',color:'#d5c9b2',fontStyle:'bold'}).setOrigin(0.5).setDepth(20);
+    this.emitHud(true);
+  }
+
+  private spawnEnemy(def:MonsterDef,index:number) {
+    const scale=1+(this.floor-1)*0.115;
+    const x=Phaser.Math.Between(100,860), y=Phaser.Math.Between(80,520);
+    const sprite=this.physics.add.sprite(x,y,def.boss?'enemy-boss':'enemy-'+def.id);
+    sprite.setDepth(8).setCollideWorldBounds(true);
+    sprite.setScale(def.boss?1.55:1.12);
+    (sprite.body as Phaser.Physics.Arcade.Body).setSize(def.boss?38:22,def.boss?38:22);
+    this.physics.add.collider(sprite,this.wallGroup);
+    const hp=def.hp*scale;
+    this.enemies.push({sprite,def,hp,maxHp:hp,nextAttack:this.time.now+900+index*160,nextPoison:0});
+    if(def.boss){
+      this.add.text(x,y-48,def.name,{fontFamily:'monospace',fontSize:'12px',color:'#ff9d9d',fontStyle:'bold',backgroundColor:'#1a1017'}).setOrigin(0.5).setDepth(30);
+    }
+  }
+
+  update(_time:number,delta:number) {
+    if(!this.player||this.cleared||this.gameOver) return;
+    const body=this.player.body as Phaser.Physics.Arcade.Body;
+    const keyboardX=(this.keys.D.isDown||this.cursors.right.isDown?1:0)-(this.keys.A.isDown||this.cursors.left.isDown?1:0);
+    const keyboardY=(this.keys.S.isDown||this.cursors.down.isDown?1:0)-(this.keys.W.isDown||this.cursors.up.isDown?1:0);
+    const mx=keyboardX||this.moveVector.x, my=keyboardY||this.moveVector.y;
+    const length=Math.hypot(mx,my)||1;
+    body.setVelocity(mx/length*this.heroDef.speed,my/length*this.heroDef.speed);
+    if(Phaser.Input.Keyboard.JustDown(this.keys.SPACE)) this.performAttack();
+    if(Phaser.Input.Keyboard.JustDown(this.keys.SHIFT)) this.dodge();
+    if(Phaser.Input.Keyboard.JustDown(this.keys.ONE)) this.useAbility();
+    if(Phaser.Input.Keyboard.JustDown(this.keys.TWO)) this.usePotion();
+    const now=this.time.now;
+    for(const enemy of [...this.enemies]){
+      if(!enemy.sprite.active) continue;
+      const dx=this.player.x-enemy.sprite.x,dy=this.player.y-enemy.sprite.y;
+      const dist=Math.hypot(dx,dy)||1;
+      const eb=enemy.sprite.body as Phaser.Physics.Arcade.Body;
+      const ranged=Boolean(enemy.def.ranged);
+      if(ranged&&dist<210){eb.setVelocity(0,0);} else if(dist>enemy.def.range+8){eb.setVelocity(dx/dist*enemy.def.speed*(1+(this.floor-1)*0.012),dy/dist*enemy.def.speed*(1+(this.floor-1)*0.012));} else eb.setVelocity(0,0);
+      if(now>=enemy.nextAttack&&dist<=(ranged?270:enemy.def.range+16)){
+        enemy.nextAttack=now+(ranged?1700:1250);
+        if(ranged){this.fireProjectile(enemy.sprite.x,enemy.sprite.y,this.player.x,this.player.y,enemy.def.damage*(1+(this.floor-1)*0.1));}
+        else this.takeDamage(enemy.def.damage*(1+(this.floor-1)*0.1));
+      }
+      if(now<enemy.nextPoison){enemy.hp-=delta*0.012;if(enemy.hp<=0)this.killEnemy(enemy);}
+    }
+    this.updateProjectiles(delta);
+    if(now-this.lastHud>180){this.lastHud=now;this.emitHud();}
+  }
+
+  private fireProjectile(x:number,y:number,tx:number,ty:number,damage:number){
+    const angle=Math.atan2(ty-y,tx-x),speed=230;
+    const shape=this.add.circle(x,y,5,0xc17be0).setDepth(12);
+    this.projectiles.push({shape,x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,life:2600,damage});
+  }
+
+  private updateProjectiles(delta:number){
+    for(const p of [...this.projectiles]){
+      p.x+=p.vx*delta/1000;p.y+=p.vy*delta/1000;p.life-=delta;p.shape.setPosition(p.x,p.y);
+      if(Phaser.Math.Distance.Between(p.x,p.y,this.player.x,this.player.y)<18){
+        this.takeDamage(p.damage);p.life=0;
+      }
+      if(p.life<=0){p.shape.destroy();this.projectiles=this.projectiles.filter(item=>item!==p);}
+    }
+  }
+
+  private performAttack(){
+    if(!this.player||this.cleared||this.gameOver||this.time.now<this.attackReadyAt)return;
+    this.attackReadyAt=this.time.now+(this.heroId==='swordsman'?330:520);
+    const range=this.heroDef.range+25;
+    const target=this.enemies.filter(e=>e.sprite.active).sort((a,b)=>Phaser.Math.Distance.Between(this.player.x,this.player.y,a.sprite.x,a.sprite.y)-Phaser.Math.Distance.Between(this.player.x,this.player.y,b.sprite.x,b.sprite.y))[0];
+    if(!target||Phaser.Math.Distance.Between(this.player.x,this.player.y,target.sprite.x,target.sprite.y)>range){
+      this.showSlash(this.player.x+18,this.player.y,0x8994a6);return;
+    }
+    const crit=Math.random()<(this.heroId==='mercenary'?0.18:0.08);
+    const damage=(this.heroDef.damage+this.damageBonus)*(crit?1.8:1);
+    this.hitEnemy(target,damage,crit);
+    if(this.heroId==='archer') this.showSlash(target.sprite.x,target.sprite.y,0x9be4a8);
+  }
+
+  private hitEnemy(enemy:EnemyState,damage:number,crit=false){
+    enemy.hp-=damage;
+    enemy.sprite.setTint(crit?0xffd36b:0xffffff);
+    this.time.delayedCall(100,()=>{if(enemy.sprite.active)enemy.sprite.clearTint();});
+    this.showSlash(enemy.sprite.x,enemy.sprite.y,crit?0xffd36b:0xf0b77a);
+    if(this.heroId==='mercenary'&&Math.random()<0.22)enemy.nextPoison=this.time.now+2600;
+    if(enemy.hp<=0)this.killEnemy(enemy);
+    this.emitHud();
+  }
+
+  private showSlash(x:number,y:number,color:number){
+    const fx=this.add.circle(x,y,18,color,0.24).setDepth(25);
+    this.tweens.add({targets:fx,scale:1.9,alpha:0,duration:190,onComplete:()=>fx.destroy()});
+  }
+
+  private useAbility(){
+    if(!this.player||this.cleared||this.gameOver||this.time.now<this.abilityReadyAt)return;
+    this.abilityReadyAt=this.time.now+8500;
+    const px=this.player.x,py=this.player.y;
+    const damage=this.heroDef.damage*2.15+this.damageBonus;
+    if(this.heroId==='knight'){
+      this.shieldUntil=this.time.now+4200;
+      this.hp=Math.min(this.maxHp,this.hp+14);
+      this.showSlash(px,py,0x9fdcff);
+    } else if(this.heroId==='swordsman'){
+      const target=this.enemies.sort((a,b)=>Phaser.Math.Distance.Between(px,py,a.sprite.x,a.sprite.y)-Phaser.Math.Distance.Between(px,py,b.sprite.x,b.sprite.y))[0];
+      if(target){const angle=Math.atan2(target.sprite.y-py,target.sprite.x-px);this.player.setPosition(Phaser.Math.Clamp(target.sprite.x-Math.cos(angle)*38,35,925),Phaser.Math.Clamp(target.sprite.y-Math.sin(angle)*38,35,565));this.hitEnemy(target,damage*1.7,true);}
+    } else {
+      const radius=this.heroId==='barbarian'?145:this.heroId==='archer'?340:155;
+      this.enemies.filter(e=>Phaser.Math.Distance.Between(px,py,e.sprite.x,e.sprite.y)<radius).forEach(e=>{
+        this.hitEnemy(e,damage*(this.heroId==='archer'?0.9:1),this.heroId==='barbarian');
+        if(this.heroId==='mercenary')e.nextPoison=this.time.now+4200;
+      });
+      this.showSlash(px,py,this.heroId==='mage'?0x9b7aff:this.heroId==='archer'?0x8fe6ae:this.heroId==='barbarian'?0xff8b65:0x9bc1a3);
+    }
+    this.emitHud();
+  }
+
+  private dodge(){
+    if(!this.player||this.cleared||this.gameOver||this.time.now<this.dodgeReadyAt)return;
+    this.dodgeReadyAt=this.time.now+1850;this.invulnerableUntil=this.time.now+560;
+    const body=this.player.body as Phaser.Physics.Arcade.Body;
+    let x=this.moveVector.x,y=this.moveVector.y;
+    if(Math.hypot(x,y)<0.1){const nearest=this.enemies[0];if(nearest){x=this.player.x-nearest.sprite.x;y=this.player.y-nearest.sprite.y;}}
+    const len=Math.hypot(x,y)||1;body.setVelocity(x/len*430,y/len*430);
+    this.player.setTint(0x8ddde8);this.time.delayedCall(560,()=>{if(this.player?.active)this.player.clearTint();});
+  }
+
+  private usePotion(){
+    if(this.hp>=this.maxHp||this.gameOver||this.cleared)return;
+    const potion=this.inventory.find(i=>i.kind==='potion');
+    if(potion){this.hp=Math.min(this.maxHp,this.hp+potion.power);this.inventory=this.inventory.filter(i=>i.id!==potion.id);}
+    else this.hp=Math.min(this.maxHp,this.hp+28);
+    this.emitHud(true);
+  }
+
+  private takeDamage(amount:number){
+    if(this.time.now<this.invulnerableUntil||this.gameOver)return;
+    if(this.time.now<this.shieldUntil)amount*=0.28;
+    this.hp=Math.max(0,this.hp-amount);
+    this.player.setTint(0xff7777);this.time.delayedCall(130,()=>{if(this.player?.active)this.player.clearTint();});
+    if(this.hp<=0){this.gameOver=true;this.moveVector={x:0,y:0};(this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0,0);}
+    this.emitHud(true);
+  }
+
+  private killEnemy(enemy:EnemyState){
+    if(!this.enemies.includes(enemy))return;
+    this.enemies=this.enemies.filter(e=>e!==enemy);enemy.sprite.destroy();this.kills++;
+    const earned=Math.round(enemy.def.xp*(1+(this.floor-1)*0.07));
+    this.xp+=earned;
+    while(this.xp>=this.xpNext){this.xp-=this.xpNext;this.level++;this.xpNext=Math.round(this.xpNext*1.28);this.maxHp+=8;this.hp=Math.min(this.maxHp,this.hp+28);this.damageBonus+=1;}
+    if(this.enemies.length===0)this.clearFloor();
+    this.emitHud(true);
+  }
+
+  private clearFloor(){
+    this.cleared=true;this.moveVector={x:0,y:0};
+    (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0,0);
+    const reward=rollLoot(this.floor);
+    this.inventory.push(reward);
+    this.gold+=35+this.floor*9+(this.bossFloor?120:0);
+    this.xp+=35+this.floor*12;
+    while(this.xp>=this.xpNext){this.xp-=this.xpNext;this.level++;this.xpNext=Math.round(this.xpNext*1.28);this.maxHp+=8;this.hp=Math.min(this.maxHp,this.hp+28);this.damageBonus+=1;}
+    this.add.text(480,250,'ЭТАЖ ОЧИЩЕН',{fontFamily:'monospace',fontSize:'24px',color:'#f4d18c',fontStyle:'bold'}).setOrigin(0.5).setDepth(60);
+    this.add.text(480,280,'НАГРАДА ПОЛУЧЕНА',{fontFamily:'monospace',fontSize:'12px',color:'#a9b5c6'}).setOrigin(0.5).setDepth(60);
+    this.emitHud(true,{reward});
+  }
+
+  private nextFloor(){
+    if(!this.cleared||this.gameOver)return;
+    this.floor++;this.hp=Math.min(this.maxHp,this.hp+Math.ceil(this.maxHp*0.08));this.spawnFloor();
+  }
+
+  private restartRun(){this.startRun(this.heroId);}
+
+  private emitHud(force=false,extra:Record<string,unknown>={}){
+    const theme=this.floor?this.getTheme():{name:'ПРЕДДВЕРИЕ',sub:'Башня ждёт'};
+    const data:TowerHud={floor:this.floor,floorName:theme.name,floorSub:theme.sub,hp:this.hp,maxHp:this.maxHp,xp:this.xp,xpNext:this.xpNext,level:this.level,gold:this.gold,kills:this.kills,remaining:this.enemies.length,heroId:this.heroId,inventory:[...this.inventory],equipped:[...this.equipped],cleared:this.cleared,gameOver:this.gameOver,boss:this.bossFloor,abilityReady:this.time.now>=this.abilityReadyAt};
+    this.game.events.emit('tower:hud',data);
+    if(Object.keys(extra).length)this.game.events.emit('tower:reward',extra);
+  }
+
+  private getTheme(){return requireTheme(this.floor);}
+}
+
+function requireTheme(floor:number){ 
+  const themes=[
+    {name:'ЗАБЫТЫЕ КАТАКОМБЫ',sub:'Там, где кости помнят имена'},
+    {name:'ПРОКЛЯТЫЙ ЛЕС',sub:'Корни питаются страхом'},
+    {name:'ПОДЗЕМНАЯ ТЮРЬМА',sub:'Двери открываются только изнутри'},
+    {name:'ЗАБРОШЕННЫЙ ХРАМ',sub:'Молитвы давно стали проклятиями'},
+    {name:'ЛАВОВЫЕ ПЕЩЕРЫ',sub:'Камень дышит раскалённым воздухом'},
+    {name:'ЦАРСТВО НЕЖИТИ',sub:'Каждая тень здесь принадлежит мёртвым'},
+    {name:'СЕРДЦЕ БАШНИ',sub:'Здесь заканчиваются старые легенды'}
+  ];
+  return themes[Math.floor((floor-1)/5)%themes.length];
+}
