@@ -411,6 +411,45 @@ export default class TowerScene extends Phaser.Scene {
         this.tweens.add({targets:warning,scale:1.25,alpha:0.35,duration:650});
         this.time.delayedCall(720,()=>{if(enemy.sprite.active&&this.player?.active&&Phaser.Math.Distance.Between(this.player.x,this.player.y,markX,markY)<86)this.takeDamage(enemy.def.damage*(enemy.phase===2?1.8:1.35));warning.destroy();});
       }
+      if(!enemy.def.boss&&enemy.def.id==='brute'&&now>=enemy.specialReadyAt&&dist<310){
+        enemy.specialReadyAt=now+6900;
+        const angle=Math.atan2(dy,dx),markX=this.player.x,markY=this.player.y;
+        const warning=this.add.rectangle(enemy.sprite.x+Math.cos(angle)*48,enemy.sprite.y+Math.sin(angle)*48,112,22,0xe77b58,0.2).setRotation(angle).setStrokeStyle(2,0xffa17b,0.8).setDepth(7);
+        this.tweens.add({targets:warning,alpha:0.48,duration:420,yoyo:true});
+        this.time.delayedCall(460,()=>{
+          warning.destroy();
+          if(!enemy.sprite.active||!this.player?.active)return;
+          const dashAngle=Math.atan2(markY-enemy.sprite.y,markX-enemy.sprite.x);
+          const dashBody=enemy.sprite.body as Phaser.Physics.Arcade.Body;
+          dashBody.setVelocity(Math.cos(dashAngle)*440,Math.sin(dashAngle)*440);
+          this.time.delayedCall(360,()=>{if(enemy.sprite.active)(enemy.sprite.body as Phaser.Physics.Arcade.Body).setVelocity(0,0);});
+          if(Phaser.Math.Distance.Between(this.player.x,this.player.y,markX,markY)<58)this.takeDamage(enemy.def.damage*1.65);
+        });
+      }
+      if(!enemy.def.boss&&enemy.def.id==='shaman'&&now>=enemy.specialReadyAt&&dist<360){
+        enemy.specialReadyAt=now+7600;
+        const markX=this.player.x,markY=this.player.y;
+        const warning=this.add.circle(markX,markY,58,0x8c73d8,0.16).setStrokeStyle(2,0xc3aaff,0.9).setDepth(6);
+        this.tweens.add({targets:warning,scale:1.22,alpha:0.42,duration:760});
+        this.time.delayedCall(820,()=>{
+          if(this.player?.active&&Phaser.Math.Distance.Between(this.player.x,this.player.y,markX,markY)<68)this.takeDamage(enemy.def.damage*1.5);
+          warning.destroy();
+        });
+      }
+      if(!enemy.def.boss&&enemy.def.id==='mimic'&&now>=enemy.specialReadyAt&&dist<260){
+        enemy.specialReadyAt=now+6100;
+        const markX=this.player.x,markY=this.player.y;
+        const warning=this.add.circle(markX,markY,44,0xe5bd67,0.16).setStrokeStyle(2,0xffdf8d,0.9).setDepth(6);
+        this.tweens.add({targets:warning,scale:1.35,alpha:0.38,duration:500});
+        this.time.delayedCall(540,()=>{
+          warning.destroy();
+          if(!enemy.sprite.active||!this.player?.active)return;
+          const angle=Math.atan2(this.player.y-enemy.sprite.y,this.player.x-enemy.sprite.x);
+          enemy.sprite.setPosition(Phaser.Math.Clamp(markX-Math.cos(angle)*34,35,925),Phaser.Math.Clamp(markY-Math.sin(angle)*34,35,565));
+          if(Phaser.Math.Distance.Between(this.player.x,this.player.y,enemy.sprite.x,enemy.sprite.y)<62)this.takeDamage(enemy.def.damage*1.45);
+          this.showSlash(enemy.sprite.x,enemy.sprite.y,0xffd27a);
+        });
+      }
       if(now<enemy.nextPoison){enemy.hp-=delta*0.012;if(enemy.hp<=0)this.killEnemy(enemy);}
     }
     this.updateProjectiles(delta);
