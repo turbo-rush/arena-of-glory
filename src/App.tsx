@@ -1,13 +1,35 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Phaser from 'phaser';
 import TowerScene, { type TowerHud } from './game/TowerScene';
-import { HERO_CLASSES, type HeroId, type LootItem } from './game/towerContent';
+import { HERO_CLASSES, type HeroClass, type HeroId, type LootItem } from './game/towerContent';
 
 const initialHud: TowerHud = {
   floor:1,floorName:'ЗАБЫТЫЕ КАТАКОМБЫ',floorSub:'Там, где кости помнят имена',
   hp:100,maxHp:100,xp:0,xpNext:100,level:1,gold:0,kills:0,remaining:4,
   heroId:'knight',inventory:[],equipped:[],cleared:false,gameOver:false,boss:false,abilityReady:true,souls:0,metaDamage:0,metaVitality:0
 };
+
+function HeroSprite({hero,className=''}:{hero:HeroClass;className?:string}) {
+  const c=hero.color, a=hero.accent;
+  return <svg className={'hero-sprite '+className} viewBox="0 0 64 80" role="img" aria-label={hero.name} shapeRendering="crispEdges">
+    <rect x="22" y="8" width="20" height="18" fill="#080b12"/>
+    <rect x="19" y="25" width="26" height="29" fill="#080b12"/>
+    <rect x="20" y="53" width="10" height="19" fill="#080b12"/><rect x="35" y="53" width="10" height="19" fill="#080b12"/>
+    <rect x="11" y="29" width="10" height="23" fill="#080b12"/><rect x="43" y="29" width="10" height="23" fill="#080b12"/>
+    <rect x="23" y="10" width="18" height="15" fill={c}/><rect x="20" y="27" width="24" height="25" fill={c}/>
+    <rect x="22" y="54" width="7" height="15" fill={c}/><rect x="36" y="54" width="7" height="15" fill={c}/>
+    <rect x="13" y="31" width="6" height="17" fill={c}/><rect x="45" y="31" width="6" height="17" fill={c}/>
+    <rect x="23" y="15" width="5" height="3" fill={a}/><rect x="36" y="15" width="5" height="3" fill={a}/>
+    <rect x="21" y="70" width="10" height="5" fill="#171c26"/><rect x="35" y="70" width="10" height="5" fill="#171c26"/>
+    <rect x="23" y="29" width="18" height="3" fill={a}/>
+    {hero.id==='mage'&&<><path d="M15 13 L31 0 L49 13 L44 17 L20 17 Z" fill="#34295f"/><rect x="28" y="3" width="7" height="4" fill={a}/><rect x="53" y="15" width="3" height="52" fill="#6b4c39"/><rect x="49" y="11" width="11" height="8" fill={a}/><rect x="52" y="8" width="5" height="14" fill="#d9c4ff"/></>}
+    {hero.id==='knight'&&<><rect x="20" y="7" width="25" height="8" fill="#b9c6d0"/><rect x="24" y="4" width="17" height="4" fill="#e0e5e8"/><rect x="29" y="14" width="5" height="3" fill="#101620"/><rect x="7" y="33" width="12" height="19" fill="#8fa9bb"/><rect x="9" y="36" width="8" height="12" fill={a}/><rect x="52" y="22" width="3" height="43" fill="#c6d3db"/><rect x="48" y="32" width="11" height="3" fill="#c6d3db"/></>}
+    {hero.id==='archer'&&<><path d="M10 24 Q-1 40 10 57" fill="none" stroke={a} strokeWidth="3"/><path d="M10 24 L10 57" stroke="#d7c6a2" strokeWidth="1"/><rect x="49" y="31" width="3" height="28" fill="#6b4c39"/><path d="M50 30 L57 24" stroke={a} strokeWidth="2"/><rect x="23" y="28" width="18" height="3" fill="#314b3f"/></>}
+    {hero.id==='swordsman'&&<><rect x="53" y="8" width="3" height="60" fill="#dfe7ed"/><rect x="49" y="22" width="11" height="3" fill="#c2a16f"/><rect x="49" y="24" width="3" height="7" fill="#6c4735"/><rect x="19" y="5" width="25" height="4" fill="#302b32"/></>}
+    {hero.id==='barbarian'&&<><path d="M16 13 L19 2 L27 9 L36 3 L47 13 Z" fill="#713b31"/><rect x="24" y="5" width="4" height="6" fill={a}/><rect x="37" y="5" width="4" height="6" fill={a}/><rect x="53" y="24" width="4" height="34" fill="#79533b"/><path d="M55 20 L45 14 L47 32 L61 32 L63 17 Z" fill="#aeb4b9"/></>}
+    {hero.id==='mercenary'&&<><path d="M18 15 L22 4 L42 4 L47 15 L42 18 L22 18 Z" fill="#252c31"/><rect x="7" y="31" width="3" height="27" fill="#c5c8c4"/><rect x="5" y="29" width="7" height="4" fill={a}/><rect x="55" y="31" width="3" height="27" fill="#c5c8c4"/><rect x="53" y="29" width="7" height="4" fill={a}/><rect x="27" y="34" width="10" height="5" fill="#282d30"/></>}
+  </svg>;
+}
 
 function App() {
   const mountRef=useRef<HTMLDivElement>(null);
@@ -77,7 +99,7 @@ function App() {
       <aside className="left-rail">
         <div className="panel hero-card">
           <div className="panel-label">ТВОЙ ГЕРОЙ <span>✦</span></div>
-          <div className="hero-portrait" style={{'--hero-color':hero.color} as React.CSSProperties}><div className={'portrait-silhouette '+hero.id}></div><span className="portrait-class">{hero.name.toUpperCase()}</span></div>
+          <div className="hero-portrait" style={{'--hero-color':hero.color} as React.CSSProperties}><HeroSprite hero={hero} className="portrait-sprite"/><span className="portrait-class">{hero.name.toUpperCase()}</span></div>
           <h2>{hero.title}</h2><p className="hero-description">{hero.description}</p>
           <div className="stat-line"><span>ЗДОРОВЬЕ</span><strong>{Math.ceil(hud.hp)} / {hud.maxHp}</strong></div>
           <div className="bar health"><span style={{width:hpPercent+'%'}}></span></div>
@@ -117,7 +139,7 @@ function App() {
       </aside>
     </section>
 
-    {showClasses&&<div className="modal-backdrop"><div className="class-modal"><div className="modal-eyebrow">ВЫБОР ПУТИ · ШЕСТЬ СУДЕБ</div><h2>КТО ВОЙДЁТ В БАШНЮ?</h2><p className="modal-copy">Выбери класс. Изменить решение во время восхождения нельзя.</p><div className="class-grid">{HERO_CLASSES.map(h=><button key={h.id} className={'class-card '+(selectedHero===h.id?'active':'')} onClick={()=>chooseHero(h.id)} style={{'--hero-color':h.color,'--hero-accent':h.accent} as React.CSSProperties}><div className={'class-art '+h.id}><span>{h.symbol}</span></div><div className="class-info"><b>{h.name}</b><small>{h.role}</small><p>{h.description}</p><div className="class-bars"><i><span style={{width:(h.hp/160*100)+'%'}}></span></i><i><span style={{width:(h.damage/30*100)+'%'}}></span></i><i><span style={{width:(h.speed/220*100)+'%'}}></span></i></div></div><div className="class-select-mark">{selectedHero===h.id?'✓':'+'}</div></button>)}</div><div className="modal-bottom"><span>✦ ТВОЙ ВЫБОР ОПРЕДЕЛИТ СТИЛЬ БОЯ</span><button className="primary-button" onClick={startRun}>ВОЙТИ В БАШНЮ <span>↗</span></button></div></div></div>}
+    {showClasses&&<div className="modal-backdrop"><div className="class-modal"><div className="modal-eyebrow">ВЫБОР ПУТИ · ШЕСТЬ СУДЕБ</div><h2>КТО ВОЙДЁТ В БАШНЮ?</h2><p className="modal-copy">Выбери класс. Изменить решение во время восхождения нельзя.</p><div className="class-grid">{HERO_CLASSES.map(h=><button key={h.id} className={'class-card '+(selectedHero===h.id?'active':'')} onClick={()=>chooseHero(h.id)} style={{'--hero-color':h.color,'--hero-accent':h.accent} as React.CSSProperties}><div className={'class-art '+h.id}><HeroSprite hero={h}/></div><div className="class-info"><b>{h.name}</b><small>{h.role}</small><p>{h.description}</p><div className="class-bars"><i><span style={{width:(h.hp/160*100)+'%'}}></span></i><i><span style={{width:(h.damage/30*100)+'%'}}></span></i><i><span style={{width:(h.speed/220*100)+'%'}}></span></i></div></div><div className="class-select-mark">{selectedHero===h.id?'✓':'+'}</div></button>)}</div><div className="modal-bottom"><span>✦ ТВОЙ ВЫБОР ОПРЕДЕЛИТ СТИЛЬ БОЯ</span><button className="primary-button" onClick={startRun}>ВОЙТИ В БАШНЮ <span>↗</span></button></div></div></div>}
 
     {menu!=='none'&&<div className="side-modal"><div className="side-modal-head"><div><span className="eyebrow">ХРАНИЛИЩЕ БАШНИ</span><h2>{menu==='inventory'?'ИНВЕНТАРЬ':menu==='bestiary'?'БЕСТИАРИЙ':menu==='forge'?'КУЗНИЦА ДУШ':'ТАБЛИЦА РЕКОРДОВ'}</h2></div><button onClick={()=>setMenu('none')}>×</button></div>{menu==='inventory'?<div className="inventory-list">{hud.inventory.length?hud.inventory.map(item=><div className="inventory-item" key={item.id}><span className="item-icon" style={{color:item.color}}>{item.icon}</span><div><b>{item.name}</b><small>{item.rarity} · {item.kind==='weapon'?'ОРУЖИЕ':item.kind==='armor'?'БРОНЯ':item.kind==='potion'?'ЗЕЛЬЕ':'АРТЕФАКТ'}</small><p>{item.description}</p></div><button onClick={()=>useItem(item)}>{item.kind==='potion'?'ИСПОЛЬЗОВАТЬ':hud.equipped.includes(item.id)?'ЭКИПИРОВАНО':'ЭКИПИРОВАТЬ'}</button></div>):<p className="empty-state">Пока пусто. Очисти первый этаж, чтобы получить первую награду.</p>}</div>:menu==='bestiary'?<div className="inventory-list">{['Костяной страж','Пещерный гоблин','Культист пепла','Чёрная вдова','Проклятый дух','Повелитель костей','Пожиратель душ','Король Бездны'].map((name,i)=><div className="inventory-item" key={name}><span className="item-icon monster-icon">{['☠','♟','✦','♧','◉','♜','◈','♛'][i]}</span><div><b>{name}</b><small>{i>4?'БОСС':'МОНСТР'} · {i<5?'ОБЫЧНЫЙ':'ЛЕГЕНДАРНЫЙ'}</small><p>{i<5?'Обитатель нижних ярусов Башни. Изучай дистанцию и момент атаки.':'Хранитель, чьи атаки меняют ход сражения.'}</p></div></div>)}</div>:menu==='forge'?<div className="forge-list"><div className="forge-balance"><span>✧</span><div><small>ДОСТУПНО ДУШ</small><b>{hud.souls}</b></div></div><div className="forge-upgrade"><div className="forge-icon">⚔</div><div><b>ЗАКАЛКА КЛИНКА</b><small>Постоянно увеличивает урон на +1.</small><em>УРОВЕНЬ {hud.metaDamage}</em></div><button disabled={hud.souls<30+hud.metaDamage*25} onClick={()=>emit('tower:meta-upgrade','damage')}>УЛУЧШИТЬ · {30+hud.metaDamage*25}</button></div><div className="forge-upgrade"><div className="forge-icon">♥</div><div><b>КРЕПОСТЬ ДУШИ</b><small>Постоянно увеличивает здоровье на +12.</small><em>УРОВЕНЬ {hud.metaVitality}</em></div><button disabled={hud.souls<30+hud.metaVitality*25} onClick={()=>emit('tower:meta-upgrade','vitality')}>УЛУЧШИТЬ · {30+hud.metaVitality*25}</button></div><p className="empty-state">Души сохраняются после поражения. Улучшения действуют во всех следующих восхождениях.</p></div>:<div className="leaderboard-list"><div className="leaderboard-row"><b>01</b><span>Ты — Путник</span><strong>{started?hud.floor:'—'} этаж</strong></div><p className="empty-state">Глобальный рейтинг появится после подключения серверных профилей. Локальный рекорд сохраняется на этом устройстве.</p></div>}</div>}
 
