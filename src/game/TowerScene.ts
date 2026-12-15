@@ -384,13 +384,21 @@ export default class TowerScene extends Phaser.Scene {
       def={...def,elite:true,affix:affix.name,name:affix.name+' '+def.name,hp:Math.round(def.hp*affix.hp),damage:Math.round(def.damage*affix.damage),speed:Math.round(def.speed*affix.speed)};
     }
     const scale=1+(this.floor-1)*0.115;
-    let x=480,y=100,attempts=0;
+    let x=480,y=100,attempts=0,valid=false;
     do{
       x=Phaser.Math.Between(100,860);y=Phaser.Math.Between(80,520);attempts++;
-      const blockedVertical=this.floor%3===2&&(Math.abs(x-320)<22||Math.abs(x-640)<22)&&(y<250||y>342);
-      const blockedHorizontal=this.floor%3===0&&(Math.abs(y-200)<22||Math.abs(y-400)<22)&&(x<414||x>546);
-      if(!blockedVertical&&!blockedHorizontal&&Phaser.Math.Distance.Between(x,y,480,300)>220)break;
-    }while(attempts<40);
+      const blockedByWall=this.wallGroup.getChildren().some(child=>{
+        const object=child as Phaser.GameObjects.GameObject & {x:number;y:number};
+        return Phaser.Math.Distance.Between(x,y,object.x,object.y)<42;
+      });
+      const tooCloseToPlayer=Phaser.Math.Distance.Between(x,y,this.player.x,this.player.y)<220;
+      const overlapsEnemy=this.enemies.some(enemy=>Phaser.Math.Distance.Between(x,y,enemy.sprite.x,enemy.sprite.y)<58);
+      valid=!blockedByWall&&!tooCloseToPlayer&&!overlapsEnemy;
+    }while(!valid&&attempts<80);
+    if(!valid){
+      const fallback=this.findOpenSpot(185,58);
+      x=fallback.x;y=fallback.y;
+    }
     const sprite=this.physics.add.sprite(x,y,def.boss?'enemy-boss':'enemy-'+def.id);
     sprite.setDepth(8).setCollideWorldBounds(true);
     sprite.setScale(def.boss?1.55:def.elite?1.3:1.12);
