@@ -39,6 +39,8 @@ export interface MonsterDef {
   color: string;
   ranged?: boolean;
   boss?: boolean;
+  elite?: boolean;
+  affix?: string;
 }
 
 export const MONSTERS: MonsterDef[] = [

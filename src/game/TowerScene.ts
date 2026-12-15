@@ -365,6 +365,15 @@ export default class TowerScene extends Phaser.Scene {
   }
 
   private spawnEnemy(def:MonsterDef,index:number) {
+    if(!def.boss&&this.floor>=6&&Math.random()<Math.min(0.28,0.12+this.floor*0.004)){
+      const affixes=[
+        {name:'Закалённый',hp:1.75,damage:1.12,speed:0.9,color:0xffc66d},
+        {name:'Свирепый',hp:1.22,damage:1.55,speed:1.18,color:0xff756d},
+        {name:'Осквернённый',hp:1.35,damage:1.28,speed:1.05,color:0xb78cff}
+      ];
+      const affix=affixes[Phaser.Math.Between(0,affixes.length-1)];
+      def={...def,elite:true,affix:affix.name,name:affix.name+' '+def.name,hp:Math.round(def.hp*affix.hp),damage:Math.round(def.damage*affix.damage),speed:Math.round(def.speed*affix.speed)};
+    }
     const scale=1+(this.floor-1)*0.115;
     let x=480,y=100,attempts=0;
     do{
@@ -375,16 +384,16 @@ export default class TowerScene extends Phaser.Scene {
     }while(attempts<40);
     const sprite=this.physics.add.sprite(x,y,def.boss?'enemy-boss':'enemy-'+def.id);
     sprite.setDepth(8).setCollideWorldBounds(true);
-    sprite.setScale(def.boss?1.55:1.12);
+    sprite.setScale(def.boss?1.55:def.elite?1.3:1.12);\n    if(def.elite)sprite.setTint(def.affix==='Свирепый'?0xff8a78:def.affix==='Осквернённый'?0xc5a0ff:0xffd58a);
     (sprite.body as Phaser.Physics.Arcade.Body).setSize(def.boss?38:22,def.boss?38:22);
     this.physics.add.collider(sprite,this.wallGroup);
     const hp=def.hp*scale;
-    const healthBarWidth=def.boss?72:34;
-    const healthBg=this.add.rectangle(x,y-(def.boss?43:25),healthBarWidth,5,0x171b23,0.95).setDepth(14);
-    const healthFill=this.add.rectangle(x-healthBarWidth/2+1,y-(def.boss?43:25),healthBarWidth-2,3,def.boss?0xe36b78:0xc96b68).setOrigin(0,0.5).setDepth(15);
+    const healthBarWidth=def.boss?72:def.elite?42:34;
+    const healthBg=this.add.rectangle(x,y-(def.boss?43:def.elite?29:25),healthBarWidth,5,0x171b23,0.95).setDepth(14);
+    const healthFill=this.add.rectangle(x-healthBarWidth/2+1,y-(def.boss?43:def.elite?29:25),healthBarWidth-2,3,def.boss?0xe36b78:def.elite?0xe8b85d:0xc96b68).setOrigin(0,0.5).setDepth(15);
     this.enemies.push({sprite,def,hp,maxHp:hp,nextAttack:this.time.now+900+index*160,nextPoison:0,phase:1,specialReadyAt:this.time.now+5200,healthBg,healthFill,healthBarWidth});
     if(def.boss){
-      this.add.text(x,y-48,def.name,{fontFamily:'monospace',fontSize:'12px',color:'#ff9d9d',fontStyle:'bold',backgroundColor:'#1a1017'}).setOrigin(0.5).setDepth(30);
+      this.add.text(x,y-48,def.name,{fontFamily:'monospace',fontSize:'12px',color:def.boss?'#ff9d9d':'#ffd58a',fontStyle:'bold',backgroundColor:'#1a1017'}).setOrigin(0.5).setDepth(30);
     }
   }
 
@@ -603,6 +612,17 @@ export default class TowerScene extends Phaser.Scene {
   private killEnemy(enemy:EnemyState){
     if(!this.enemies.includes(enemy))return;
     this.enemies=this.enemies.filter(e=>e!==enemy);enemy.healthBg.destroy();enemy.healthFill.destroy();enemy.sprite.destroy();this.kills++;
+    if(enemy.def.elite){
+      const bonusGold=18+this.floor*4;
+      this.gold+=bonusGold;
+      if(Math.random()<0.42){
+        const eliteReward=rollLoot(this.floor+5);
+        this.inventory.push(eliteReward);
+        this.game.events.emit('tower:reward',{reward:eliteReward,elite:true});
+      }
+      const burst=this.add.circle(enemy.sprite.x,enemy.sprite.y,12,0xffd27a,0.75).setDepth(28);
+      this.tweens.add({targets:burst,scale:3.4,alpha:0,duration:320,onComplete:()=>burst.destroy()});
+    }
     const earned=Math.round(enemy.def.xp*(1+(this.floor-1)*0.07));
     this.xp+=earned;
     while(this.xp>=this.xpNext){this.xp-=this.xpNext;this.level++;this.xpNext=Math.round(this.xpNext*1.28);this.maxHp+=8;this.hp=Math.min(this.maxHp,this.hp+28);this.damageBonus+=1;}
