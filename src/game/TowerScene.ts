@@ -89,6 +89,9 @@ export default class TowerScene extends Phaser.Scene {
   private deathRewarded = false;
   private damageBonus = 0;
   private hpBonus = 0;
+  private critBonus = 0;
+  private attackCount = 0;
+  private lastVowReady = true;
   private inventory: LootItem[] = [];
   private equipped: string[] = [];
   private attackReadyAt = 0;
@@ -203,7 +206,7 @@ export default class TowerScene extends Phaser.Scene {
     this.heroDef=HERO_CLASSES.find(h=>h.id===id) ?? HERO_CLASSES[1];
     this.meta=this.loadMeta();this.deathRewarded=false;
     this.floor=1;this.level=1;this.xp=0;this.xpNext=100;this.gold=0;this.kills=0;
-    this.damageBonus=this.meta.damage;this.hpBonus=this.meta.vitality*12;this.inventory=[];this.equipped=[];
+    this.damageBonus=this.meta.damage;this.hpBonus=this.meta.vitality*12;this.critBonus=0;this.attackCount=0;this.lastVowReady=true;this.inventory=[];this.equipped=[];
     this.maxHp=this.heroDef.hp+this.hpBonus;this.hp=this.maxHp;this.cleared=false;this.gameOver=false;
     this.abilityReadyAt=0;this.dodgeReadyAt=0;this.shieldUntil=0;
     this.spawnFloor();this.emitHud(true);
@@ -402,7 +405,7 @@ export default class TowerScene extends Phaser.Scene {
     if(!target||Phaser.Math.Distance.Between(this.player.x,this.player.y,target.sprite.x,target.sprite.y)>range){
       this.showSlash(this.player.x+18,this.player.y,0x8994a6);return;
     }
-    const crit=Math.random()<(this.heroId==='mercenary'?0.18:0.08);
+    const crit=Math.random()<Math.min(0.55,(this.heroId==='mercenary'?0.18:0.08)+this.critBonus);
     const damage=(this.heroDef.damage+this.damageBonus)*(crit?1.8:1);
     this.hitEnemy(target,damage,crit);
     if(this.heroId==='archer') this.showSlash(target.sprite.x,target.sprite.y,0x9be4a8);
@@ -414,6 +417,9 @@ export default class TowerScene extends Phaser.Scene {
     this.time.delayedCall(100,()=>{if(enemy.sprite.active)enemy.sprite.clearTint();});
     this.showSlash(enemy.sprite.x,enemy.sprite.y,crit?0xffd36b:0xf0b77a);
     if(this.heroId==='mercenary'&&Math.random()<0.22)enemy.nextPoison=this.time.now+2600;
+    if(this.equipped.some(id=>id.startsWith('ember-edge')||id.startsWith('dragon-blood')))enemy.nextPoison=Math.max(enemy.nextPoison,this.time.now+3200);
+    if(this.equipped.some(id=>id.startsWith('king-sword'))){this.attackCount++;if(this.attackCount%3===0)enemy.nextPoison=Math.max(enemy.nextPoison,this.time.now+4800);}
+    if(crit&&this.equipped.some(id=>id.startsWith('soul-needle')))this.hp=Math.min(this.maxHp,this.hp+Math.max(1,Math.round(damage*0.18)));
     if(enemy.hp<=0)this.killEnemy(enemy);
     this.emitHud();
   }
@@ -448,7 +454,7 @@ export default class TowerScene extends Phaser.Scene {
 
   private dodge(){
     if(!this.player||this.cleared||this.gameOver||this.time.now<this.dodgeReadyAt)return;
-    this.dodgeReadyAt=this.time.now+1850;this.invulnerableUntil=this.time.now+560;
+    this.dodgeReadyAt=this.time.now+(this.equipped.some(id=>id.startsWith('veil-cloak'))?1250:1850);this.invulnerableUntil=this.time.now+560;
     const body=this.player.body as Phaser.Physics.Arcade.Body;
     let x=this.moveVector.x,y=this.moveVector.y;
     if(Math.hypot(x,y)<0.1){const nearest=this.enemies[0];if(nearest){x=this.player.x-nearest.sprite.x;y=this.player.y-nearest.sprite.y;}}
@@ -473,16 +479,23 @@ export default class TowerScene extends Phaser.Scene {
     if(item.kind==='armor'){this.maxHp+=item.power;this.hp=Math.min(this.maxHp,this.hp+item.power);}
     if(item.kind==='artifact'){
       if(item.id.startsWith('iron-heart')){this.maxHp+=item.power;this.hp=Math.min(this.maxHp,this.hp+item.power);}
+      else if(item.id.startsWith('hunter-mark')){this.critBonus+=item.power/100;}
       else if(item.id.startsWith('abyss-heart')){this.damageBonus+=Math.round(item.power*0.7);this.maxHp=Math.max(40,this.maxHp-15);this.hp=Math.min(this.hp,this.maxHp);}
+      else if(item.id.startsWith('dragon-blood')){this.damageBonus+=Math.round(item.power*0.8);}
       else this.damageBonus+=Math.max(1,Math.round(item.power*0.35));
     }
+    if(item.id.startsWith('last-vow'))this.lastVowReady=true;
     this.emitHud(true);
   }
 
   private takeDamage(amount:number){
     if(this.time.now<this.invulnerableUntil||this.gameOver)return;
     if(this.time.now<this.shieldUntil)amount*=0.28;
-    this.hp=Math.max(0,this.hp-amount);
+    if(amount>=this.hp&&this.lastVowReady&&this.equipped.some(id=>id.startsWith('last-vow'))){
+      this.hp=1;this.lastVowReady=false;this.shieldUntil=this.time.now+1500;
+      const vow=this.add.text(this.player.x,this.player.y-42,'ПОСЛЕДНЯЯ КЛЯТВА',{fontFamily:'monospace',fontSize:'10px',color:'#e4c28e',fontStyle:'bold'}).setOrigin(0.5).setDepth(40);
+      this.tweens.add({targets:vow,y:vow.y-28,alpha:0,duration:1100,onComplete:()=>vow.destroy()});
+    } else this.hp=Math.max(0,this.hp-amount);
     this.player.setTint(0xff7777);this.time.delayedCall(130,()=>{if(this.player?.active)this.player.clearTint();});
     if(this.hp<=0){this.gameOver=true;this.moveVector={x:0,y:0};(this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0,0);if(!this.deathRewarded){this.deathRewarded=true;this.meta.souls+=Math.max(5,this.floor*3+this.kills);this.saveMeta();}}
     this.emitHud(true);
