@@ -193,10 +193,30 @@ export default class TowerScene extends Phaser.Scene {
     this.wallGroup.clear(true,true);
     for(let x=16;x<960;x+=32){this.wallGroup.create(x+16,8,'wall');this.wallGroup.create(x+16,592,'wall');}
     for(let y=16;y<584;y+=32){this.wallGroup.create(8,y+16,'wall');this.wallGroup.create(952,y+16,'wall');}
-    if(this.floor%3===2){
+    const layout=this.floor%5;
+    if(layout===1){
+      // Twin vertical lanes with a broad central crossing.
       for(const dividerX of [320,640])for(let y=48;y<560;y+=32){if(y<256||y>336)this.wallGroup.create(dividerX,y,'wall');}
-    } else if(this.floor%3===0){
+    } else if(layout===2){
+      // Two horizontal barriers create upper and lower combat lanes.
       for(const dividerY of [200,400])for(let x=64;x<896;x+=32){if(x<416||x>544)this.wallGroup.create(x,dividerY,'wall');}
+    } else if(layout===3){
+      // Broken cross: four approach lanes converge on an open center.
+      for(let y=48;y<224;y+=32)this.wallGroup.create(480,y,'wall');
+      for(let y=384;y<560;y+=32)this.wallGroup.create(480,y,'wall');
+      for(let x=48;x<352;x+=32)this.wallGroup.create(x,304,'wall');
+      for(let x=608;x<912;x+=32)this.wallGroup.create(x,304,'wall');
+    } else if(layout===4){
+      // Central vault ring with four deliberate entrances.
+      for(let x=384;x<=576;x+=32){if(x<448||x>512){this.wallGroup.create(x,208,'wall');this.wallGroup.create(x,400,'wall');}}
+      for(let y=240;y<384;y+=32){if(y<272||y>336){this.wallGroup.create(384,y,'wall');this.wallGroup.create(576,y,'wall');}}
+    } else {
+      // Side chambers with staggered short partitions.
+      for(const dividerX of [288,672])for(let y=64;y<560;y+=32){if(y<256||y>320)this.wallGroup.create(dividerX,y,'wall');}
+      for(const dividerY of [176,432]){
+        for(let x=64;x<256;x+=32)this.wallGroup.create(x,dividerY,'wall');
+        for(let x=704;x<896;x+=32)this.wallGroup.create(x,dividerY,'wall');
+      }
     }
     let placed=0;
     for(let attempt=0;attempt<42&&placed<7;attempt++){
