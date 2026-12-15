@@ -46,7 +46,10 @@ export const MONSTERS: MonsterDef[] = [
   { id:'goblin', name:'Пещерный гоблин', hp:30, damage:10, speed:126, range:32, xp:22, color:'#83a35b' },
   { id:'cultist', name:'Культист пепла', hp:35, damage:11, speed:68, range:230, xp:28, color:'#a06bc2', ranged:true },
   { id:'spider', name:'Чёрная вдова', hp:28, damage:9, speed:145, range:30, xp:20, color:'#7b536d' },
-  { id:'wraith', name:'Проклятый дух', hp:48, damage:15, speed:88, range:38, xp:34, color:'#5eafba' }
+  { id:'wraith', name:'Проклятый дух', hp:48, damage:15, speed:88, range:38, xp:34, color:'#5eafba' },
+  { id:'brute', name:'Пепельный громила', hp:82, damage:21, speed:54, range:42, xp:42, color:'#9d6651' },
+  { id:'shaman', name:'Болотный шаман', hp:44, damage:17, speed:62, range:260, xp:38, color:'#6d9d91', ranged:true },
+  { id:'mimic', name:'Живой сундук', hp:68, damage:19, speed:104, range:35, xp:46, color:'#9b7550' }
 ];
 
 export const BOSSES: MonsterDef[] = [

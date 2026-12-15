@@ -41,6 +41,14 @@ interface FloorTrap {
   nextTrigger: number;
 }
 
+interface SecretGate {
+  x: number;
+  y: number;
+  ring: Phaser.GameObjects.Arc;
+  core: Phaser.GameObjects.Arc;
+  opened: boolean;
+}
+
 export interface TowerHud {
   floor: number;
   floorName: string;
@@ -74,6 +82,8 @@ export default class TowerScene extends Phaser.Scene {
   private projectiles: Projectile[] = [];
   private caches: TreasureCache[] = [];
   private traps: FloorTrap[] = [];
+  private secretGate: SecretGate | null = null;
+  private secretTrialActive = false;
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private moveVector = { x: 0, y: 0 };
@@ -154,8 +164,8 @@ export default class TowerScene extends Phaser.Scene {
         if(hero.id==='mercenary'){g.fillStyle(0x242b2b);g.fillRect(9,2,14,5);g.fillStyle(a);g.fillRect(2,17,4,14);g.fillRect(26,17,4,14);}
       });
     });
-    ['skeleton','goblin','cultist','spider','wraith','boss'].forEach((type,index)=>{
-      const colors=[0xc9c1ad,0x83a35b,0x9b6bb7,0x80536e,0x61aab3,0xb96b80];
+    ['skeleton','goblin','cultist','spider','wraith','brute','shaman','mimic','boss'].forEach((type,index)=>{
+      const colors=[0xc9c1ad,0x83a35b,0x9b6bb7,0x80536e,0x61aab3,0x9d6651,0x6d9d91,0x9b7550,0xb96b80];
       make('enemy-'+type, type==='boss'?52:28, type==='boss'?52:28,g=>{
         const w=type==='boss'?52:28, h=w;
         g.fillStyle(0x090b10);g.fillRect(w*0.2,h*0.18,w*0.6,h*0.65);
@@ -213,7 +223,7 @@ export default class TowerScene extends Phaser.Scene {
   }
 
   private spawnFloor() {
-    this.cleared=false;this.gameOver=false;this.bossFloor=this.floor%5===0;
+    this.cleared=false;this.gameOver=false;this.bossFloor=this.floor%5===0;this.secretTrialActive=false;this.secretGate=null;
     this.projectiles.forEach(p=>p.shape.destroy());this.projectiles=[];
     this.enemies.forEach(e=>e.sprite.destroy());this.enemies=[];
     if(this.player){this.player.destroy();}
@@ -258,6 +268,7 @@ export default class TowerScene extends Phaser.Scene {
   private spawnFloorObjects(){
     this.caches=[];
     this.traps=[];
+    this.secretGate=null;
     if(this.floor%3===0||this.bossFloor){
       const spot=this.findOpenSpot(175,90);
       const glow=this.add.circle(spot.x,spot.y,28,0xe7b765,0.12).setDepth(3);
@@ -274,9 +285,34 @@ export default class TowerScene extends Phaser.Scene {
       this.add.circle(spot.x,spot.y,7,0x9c514f,0.16).setStrokeStyle(1,0xc97b6c,0.45).setDepth(2);
       this.traps.push({...spot,ring,nextTrigger:0});
     }
+    if(!this.bossFloor&&this.floor%4===0){
+      const spot=this.findOpenSpot(205,105);
+      const ring=this.add.circle(spot.x,spot.y,25,0x7d55d8,0.13).setStrokeStyle(3,0xb69aff,0.78).setDepth(3);
+      const core=this.add.circle(spot.x,spot.y,10,0xc7a8ff,0.85).setStrokeStyle(2,0xf0dcff,0.95).setDepth(4);
+      this.tweens.add({targets:ring,scale:1.28,alpha:0.28,duration:820,yoyo:true,repeat:-1});
+      this.tweens.add({targets:core,scale:0.72,alpha:0.55,duration:620,yoyo:true,repeat:-1});
+      this.secretGate={...spot,ring,core,opened:false};
+      this.add.text(spot.x,spot.y+39,'РАЗЛОМ',{fontFamily:'monospace',fontSize:'9px',color:'#cbb7ff',fontStyle:'bold'}).setOrigin(0.5).setDepth(8);
+    }
   }
 
   private updateFloorObjects(now:number){
+    if(this.secretGate&&!this.secretGate.opened&&Phaser.Math.Distance.Between(this.player.x,this.player.y,this.secretGate.x,this.secretGate.y)<43){
+      const gate=this.secretGate;
+      gate.opened=true;
+      this.secretTrialActive=true;
+      gate.ring.setStrokeStyle(4,0xe0caff,1);
+      this.tweens.add({targets:[gate.ring,gate.core],scale:2.5,alpha:0,duration:360,onComplete:()=>{gate.ring.destroy();gate.core.destroy();}});
+      this.add.text(gate.x,gate.y-34,'ТАЙНАЯ КОМНАТА',{fontFamily:'monospace',fontSize:'10px',color:'#e4d2ff',fontStyle:'bold',backgroundColor:'#241b35'}).setOrigin(0.5).setDepth(35);
+      const first=monsterForFloor(this.floor,1),second=monsterForFloor(this.floor,2),third=monsterForFloor(this.floor,3);
+      const guards:MonsterDef[]=[
+        {...first,id:'brute',name:'Страж разлома',hp:first.hp*1.65,damage:first.damage*1.25,color:'#bd8065'},
+        {...second,id:'shaman',name:'Жрец тайника',hp:second.hp*1.25,damage:second.damage*1.2,ranged:true,color:'#8b77c7'},
+        {...third,id:'mimic',name:'Мимик-хранитель',hp:third.hp*2,damage:third.damage*1.35,color:'#d0a15e'}
+      ];
+      guards.forEach((guard,index)=>this.spawnEnemy(guard,index+this.enemies.length));
+      this.emitHud(true);
+    }
     for(const cache of this.caches){
       if(cache.opened||Phaser.Math.Distance.Between(this.player.x,this.player.y,cache.x,cache.y)>35)continue;
       cache.opened=true;
@@ -516,6 +552,12 @@ export default class TowerScene extends Phaser.Scene {
     (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0,0);
     const reward=rollLoot(this.floor);
     this.inventory.push(reward);
+    if(this.secretTrialActive){
+      const secretReward=rollLoot(this.floor+8);
+      this.inventory.push(secretReward);
+      this.gold+=90+this.floor*5;
+      this.add.text(480,315,'ТАЙНИК РАЗЛОМАН: '+secretReward.name,{fontFamily:'monospace',fontSize:'10px',color:'#d6b7ff'}).setOrigin(0.5).setDepth(60);
+    }
     this.gold+=35+this.floor*9+(this.bossFloor?120:0);
     this.xp+=35+this.floor*12;
     while(this.xp>=this.xpNext){this.xp-=this.xpNext;this.level++;this.xpNext=Math.round(this.xpNext*1.28);this.maxHp+=8;this.hp=Math.min(this.maxHp,this.hp+28);this.damageBonus+=1;}
