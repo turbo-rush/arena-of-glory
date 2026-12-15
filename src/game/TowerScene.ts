@@ -102,7 +102,9 @@ export default class TowerScene extends Phaser.Scene {
     this.game.events.on('tower:meta-upgrade', this.upgradeMeta, this);
     this.game.events.on('tower:next-floor', this.nextFloor, this);
     this.game.events.on('tower:restart', this.restartRun, this);
+    this.meta=this.loadMeta();
     this.drawArena();
+    this.emitHud(true);
     this.add.text(480, 275, 'ВЫБЕРИ ГЕРОЯ', { fontFamily:'monospace', fontSize:'22px', color:'#e9e1d1', fontStyle:'bold' }).setOrigin(0.5).setDepth(50);
     this.add.text(480, 310, 'Башня ждёт твоего решения', { fontFamily:'monospace', fontSize:'12px', color:'#8e98a9' }).setOrigin(0.5).setDepth(50);
   }
