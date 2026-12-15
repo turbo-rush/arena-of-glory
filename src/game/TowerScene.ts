@@ -8,6 +8,11 @@ interface EnemyState {
   maxHp: number;
   nextAttack: number;
   nextPoison: number;
+  phase: number;
+  specialReadyAt: number;
+  healthBg: Phaser.GameObjects.Rectangle;
+  healthFill: Phaser.GameObjects.Rectangle;
+  healthBarWidth: number;
 }
 
 interface Projectile {
@@ -147,6 +152,11 @@ export default class TowerScene extends Phaser.Scene {
     this.wallGroup.clear(true,true);
     for(let x=16;x<960;x+=32){this.wallGroup.create(x+16,8,'wall');this.wallGroup.create(x+16,592,'wall');}
     for(let y=16;y<584;y+=32){this.wallGroup.create(8,y+16,'wall');this.wallGroup.create(952,y+16,'wall');}
+    if(this.floor%3===2){
+      for(const dividerX of [320,640])for(let y=48;y<560;y+=32){if(y<256||y>336)this.wallGroup.create(dividerX,y,'wall');}
+    } else if(this.floor%3===0){
+      for(const dividerY of [200,400])for(let x=64;x<896;x+=32){if(x<416||x>544)this.wallGroup.create(x,dividerY,'wall');}
+    }
     for(let i=0;i<7;i++){
       const x=Phaser.Math.Between(150,810), y=Phaser.Math.Between(90,510);
       if(Phaser.Math.Distance.Between(x,y,480,300)<170) continue;
@@ -201,14 +211,23 @@ export default class TowerScene extends Phaser.Scene {
 
   private spawnEnemy(def:MonsterDef,index:number) {
     const scale=1+(this.floor-1)*0.115;
-    const x=Phaser.Math.Between(100,860), y=Phaser.Math.Between(80,520);
+    let x=480,y=100,attempts=0;
+    do{
+      x=Phaser.Math.Between(100,860);y=Phaser.Math.Between(80,520);attempts++;
+      const blockedVertical=this.floor%3===2&&(Math.abs(x-320)<22||Math.abs(x-640)<22)&&(y<250||y>342);
+      const blockedHorizontal=this.floor%3===0&&(Math.abs(y-200)<22||Math.abs(y-400)<22)&&(x<414||x>546);
+      if(!blockedVertical&&!blockedHorizontal&&Phaser.Math.Distance.Between(x,y,480,300)>220)break;
+    }while(attempts<40);
     const sprite=this.physics.add.sprite(x,y,def.boss?'enemy-boss':'enemy-'+def.id);
     sprite.setDepth(8).setCollideWorldBounds(true);
     sprite.setScale(def.boss?1.55:1.12);
     (sprite.body as Phaser.Physics.Arcade.Body).setSize(def.boss?38:22,def.boss?38:22);
     this.physics.add.collider(sprite,this.wallGroup);
     const hp=def.hp*scale;
-    this.enemies.push({sprite,def,hp,maxHp:hp,nextAttack:this.time.now+900+index*160,nextPoison:0});
+    const healthBarWidth=def.boss?72:34;
+    const healthBg=this.add.rectangle(x,y-(def.boss?43:25),healthBarWidth,5,0x171b23,0.95).setDepth(14);
+    const healthFill=this.add.rectangle(x-healthBarWidth/2+1,y-(def.boss?43:25),healthBarWidth-2,3,def.boss?0xe36b78:0xc96b68).setOrigin(0,0.5).setDepth(15);
+    this.enemies.push({sprite,def,hp,maxHp:hp,nextAttack:this.time.now+900+index*160,nextPoison:0,phase:1,specialReadyAt:this.time.now+5200,healthBg,healthFill,healthBarWidth});
     if(def.boss){
       this.add.text(x,y-48,def.name,{fontFamily:'monospace',fontSize:'12px',color:'#ff9d9d',fontStyle:'bold',backgroundColor:'#1a1017'}).setOrigin(0.5).setDepth(30);
     }
@@ -233,11 +252,25 @@ export default class TowerScene extends Phaser.Scene {
       const dist=Math.hypot(dx,dy)||1;
       const eb=enemy.sprite.body as Phaser.Physics.Arcade.Body;
       const ranged=Boolean(enemy.def.ranged);
-      if(ranged&&dist<210){eb.setVelocity(0,0);} else if(dist>enemy.def.range+8){eb.setVelocity(dx/dist*enemy.def.speed*(1+(this.floor-1)*0.012),dy/dist*enemy.def.speed*(1+(this.floor-1)*0.012));} else eb.setVelocity(0,0);
+      if(enemy.def.boss&&enemy.phase===1&&enemy.hp<=enemy.maxHp*0.55){enemy.phase=2;enemy.sprite.setTint(0xff6680);enemy.nextAttack=now+350;enemy.specialReadyAt=now+900;}
+      const phaseSpeed=enemy.phase===2?1.48:1;
+      const phaseDamage=enemy.phase===2?1.35:1;
+      if(ranged&&dist<210){eb.setVelocity(0,0);} else if(dist>enemy.def.range+8){eb.setVelocity(dx/dist*enemy.def.speed*phaseSpeed*(1+(this.floor-1)*0.012),dy/dist*enemy.def.speed*phaseSpeed*(1+(this.floor-1)*0.012));} else eb.setVelocity(0,0);
+      const barY=enemy.sprite.y-(enemy.def.boss?43:25);
+      enemy.healthBg.setPosition(enemy.sprite.x,barY);
+      enemy.healthFill.setPosition(enemy.sprite.x-enemy.healthBarWidth/2+1,barY);
+      enemy.healthFill.setDisplaySize(Math.max(1,(enemy.healthBarWidth-2)*Math.max(0,enemy.hp/enemy.maxHp)),3);
       if(now>=enemy.nextAttack&&dist<=(ranged?270:enemy.def.range+16)){
-        enemy.nextAttack=now+(ranged?1700:1250);
-        if(ranged){this.fireProjectile(enemy.sprite.x,enemy.sprite.y,this.player.x,this.player.y,enemy.def.damage*(1+(this.floor-1)*0.1));}
-        else this.takeDamage(enemy.def.damage*(1+(this.floor-1)*0.1));
+        enemy.nextAttack=now+(ranged?1700:1250)/(enemy.phase===2?1.25:1);
+        if(ranged){this.fireProjectile(enemy.sprite.x,enemy.sprite.y,this.player.x,this.player.y,enemy.def.damage*phaseDamage*(1+(this.floor-1)*0.1));}
+        else this.takeDamage(enemy.def.damage*phaseDamage*(1+(this.floor-1)*0.1));
+      }
+      if(enemy.def.boss&&now>=enemy.specialReadyAt&&dist<330){
+        enemy.specialReadyAt=now+(enemy.phase===2?4700:6500);
+        const markX=this.player.x,markY=this.player.y;
+        const warning=this.add.circle(markX,markY,74,0xd74e69,0.16).setStrokeStyle(2,0xe87583,0.75).setDepth(5);
+        this.tweens.add({targets:warning,scale:1.25,alpha:0.35,duration:650});
+        this.time.delayedCall(720,()=>{if(this.player?.active&&Phaser.Math.Distance.Between(this.player.x,this.player.y,markX,markY)<86)this.takeDamage(enemy.def.damage*(enemy.phase===2?1.8:1.35));warning.destroy();});
       }
       if(now<enemy.nextPoison){enemy.hp-=delta*0.012;if(enemy.hp<=0)this.killEnemy(enemy);}
     }
@@ -357,7 +390,7 @@ export default class TowerScene extends Phaser.Scene {
 
   private killEnemy(enemy:EnemyState){
     if(!this.enemies.includes(enemy))return;
-    this.enemies=this.enemies.filter(e=>e!==enemy);enemy.sprite.destroy();this.kills++;
+    this.enemies=this.enemies.filter(e=>e!==enemy);enemy.healthBg.destroy();enemy.healthFill.destroy();enemy.sprite.destroy();this.kills++;
     const earned=Math.round(enemy.def.xp*(1+(this.floor-1)*0.07));
     this.xp+=earned;
     while(this.xp>=this.xpNext){this.xp-=this.xpNext;this.level++;this.xpNext=Math.round(this.xpNext*1.28);this.maxHp+=8;this.hp=Math.min(this.maxHp,this.hp+28);this.damageBonus+=1;}
