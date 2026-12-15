@@ -549,10 +549,23 @@ export default class TowerScene extends Phaser.Scene {
   private updateProjectiles(delta:number){
     for(const p of [...this.projectiles]){
       p.x+=p.vx*delta/1000;p.y+=p.vy*delta/1000;p.life-=delta;p.shape.setPosition(p.x,p.y);
-      if(Phaser.Math.Distance.Between(p.x,p.y,this.player.x,this.player.y)<18){
+      const hitWall=this.wallGroup.getChildren().some(child=>{
+        const wall=child as Phaser.GameObjects.GameObject & {x:number;y:number};
+        return Math.abs(p.x-wall.x)<23&&Math.abs(p.y-wall.y)<23;
+      });
+      const outsideArena=p.x<28||p.x>932||p.y<28||p.y>572;
+      if(hitWall||outsideArena){
+        p.life=0;
+      }else if(Phaser.Math.Distance.Between(p.x,p.y,this.player.x,this.player.y)<18){
         this.takeDamage(p.damage);p.life=0;
       }
-      if(p.life<=0){p.shape.destroy();this.projectiles=this.projectiles.filter(item=>item!==p);}
+      if(p.life<=0){
+        if(hitWall){
+          const spark=this.add.circle(p.x,p.y,4,0xd7b7ef,0.7).setDepth(18);
+          this.tweens.add({targets:spark,scale:2.1,alpha:0,duration:150,onComplete:()=>spark.destroy()});
+        }
+        p.shape.destroy();this.projectiles=this.projectiles.filter(item=>item!==p);
+      }
     }
   }
 
