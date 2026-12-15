@@ -10,6 +10,7 @@ interface EnemyState {
   nextPoison: number;
   phase: number;
   specialReadyAt: number;
+  eliteReadyAt: number;
   healthBg: Phaser.GameObjects.Rectangle;
   healthFill: Phaser.GameObjects.Rectangle;
   healthBarWidth: number;
@@ -392,9 +393,9 @@ export default class TowerScene extends Phaser.Scene {
     const healthBarWidth=def.boss?72:def.elite?42:34;
     const healthBg=this.add.rectangle(x,y-(def.boss?43:def.elite?29:25),healthBarWidth,5,0x171b23,0.95).setDepth(14);
     const healthFill=this.add.rectangle(x-healthBarWidth/2+1,y-(def.boss?43:def.elite?29:25),healthBarWidth-2,3,def.boss?0xe36b78:def.elite?0xe8b85d:0xc96b68).setOrigin(0,0.5).setDepth(15);
-    this.enemies.push({sprite,def,hp,maxHp:hp,nextAttack:this.time.now+900+index*160,nextPoison:0,phase:1,specialReadyAt:this.time.now+5200,healthBg,healthFill,healthBarWidth});
-    if(def.boss){
-      this.add.text(x,y-48,def.name,{fontFamily:'monospace',fontSize:'12px',color:def.boss?'#ff9d9d':'#ffd58a',fontStyle:'bold',backgroundColor:'#1a1017'}).setOrigin(0.5).setDepth(30);
+    this.enemies.push({sprite,def,hp,maxHp:hp,nextAttack:this.time.now+900+index*160,nextPoison:0,phase:1,specialReadyAt:this.time.now+5200,eliteReadyAt:this.time.now+6200,healthBg,healthFill,healthBarWidth});
+    if(def.boss||def.elite){
+      this.add.text(x,y-(def.boss?58:42),def.name,{fontFamily:'monospace',fontSize:def.boss?'12px':'9px',color:def.boss?'#ff9d9d':def.affix==='Свирепый'?'#ff9a8f':def.affix==='Осквернённый'?'#d1b4ff':'#ffdf9a',fontStyle:'bold',backgroundColor:'#1a1017'}).setOrigin(0.5).setDepth(30);
     }
   }
 
@@ -424,7 +425,7 @@ export default class TowerScene extends Phaser.Scene {
       const phaseSpeed=enemy.phase===2?1.48:1;
       const phaseDamage=enemy.phase===2?1.35:1;
       if(ranged&&dist<210){eb.setVelocity(0,0);} else if(dist>enemy.def.range+8){const steer=this.enemySteering(enemy.sprite.x,enemy.sprite.y,this.player.x,this.player.y);const speed=enemy.def.speed*phaseSpeed*(1+(this.floor-1)*0.012);eb.setVelocity(steer.x*speed,steer.y*speed);} else eb.setVelocity(0,0);
-      const barY=enemy.sprite.y-(enemy.def.boss?43:25);
+      const barY=enemy.sprite.y-(enemy.def.boss?43:enemy.def.elite?29:25);
       enemy.healthBg.setPosition(enemy.sprite.x,barY);
       enemy.healthFill.setPosition(enemy.sprite.x-enemy.healthBarWidth/2+1,barY);
       enemy.healthFill.setDisplaySize(Math.max(1,(enemy.healthBarWidth-2)*Math.max(0,enemy.hp/enemy.maxHp)),3);
@@ -437,6 +438,39 @@ export default class TowerScene extends Phaser.Scene {
           this.tweens.add({targets:warning,scale:1.35,alpha:0.3,duration:440});
           this.time.delayedCall(480,()=>{if(enemy.sprite.active&&this.player?.active&&Phaser.Math.Distance.Between(this.player.x,this.player.y,markX,markY)<38)this.takeDamage(enemy.def.damage*phaseDamage*(1+(this.floor-1)*0.1));warning.destroy();});
         }
+      }
+      if(enemy.def.elite&&enemy.def.affix==='Закалённый'&&now>=enemy.eliteReadyAt){
+        enemy.eliteReadyAt=now+8200;
+        enemy.hp=Math.min(enemy.maxHp,enemy.hp+enemy.maxHp*0.16);
+        const ward=this.add.circle(enemy.sprite.x,enemy.sprite.y,30,0xffd27a,0.2).setStrokeStyle(2,0xffe2a1,0.85).setDepth(16);
+        this.tweens.add({targets:ward,scale:1.8,alpha:0,duration:520,onComplete:()=>ward.destroy()});
+        enemy.sprite.setTint(0xffe1a0);
+        this.time.delayedCall(280,()=>{if(enemy.sprite.active)enemy.sprite.setTint(0xffd58a);});
+      }
+      if(enemy.def.elite&&enemy.def.affix==='Свирепый'&&now>=enemy.eliteReadyAt&&dist<300){
+        enemy.eliteReadyAt=now+6800;
+        const markX=this.player.x,markY=this.player.y;
+        const warning=this.add.circle(markX,markY,38,0xff675e,0.17).setStrokeStyle(2,0xff9a86,0.9).setDepth(7);
+        this.tweens.add({targets:warning,scale:1.4,alpha:0.35,duration:430,yoyo:true});
+        this.time.delayedCall(470,()=>{
+          warning.destroy();
+          if(!enemy.sprite.active||!this.player?.active)return;
+          const angle=Math.atan2(markY-enemy.sprite.y,markX-enemy.sprite.x);
+          const dash=enemy.sprite.body as Phaser.Physics.Arcade.Body;
+          dash.setVelocity(Math.cos(angle)*390,Math.sin(angle)*390);
+          this.time.delayedCall(320,()=>{if(enemy.sprite.active)(enemy.sprite.body as Phaser.Physics.Arcade.Body).setVelocity(0,0);});
+          if(Phaser.Math.Distance.Between(this.player.x,this.player.y,markX,markY)<54)this.takeDamage(enemy.def.damage*1.35);
+        });
+      }
+      if(enemy.def.elite&&enemy.def.affix==='Осквернённый'&&now>=enemy.eliteReadyAt&&dist<340){
+        enemy.eliteReadyAt=now+7600;
+        const markX=this.player.x,markY=this.player.y;
+        const warning=this.add.circle(markX,markY,66,0x9b70df,0.18).setStrokeStyle(2,0xc5a5ff,0.9).setDepth(7);
+        this.tweens.add({targets:warning,scale:1.24,alpha:0.42,duration:700});
+        this.time.delayedCall(740,()=>{
+          if(this.player?.active&&Phaser.Math.Distance.Between(this.player.x,this.player.y,markX,markY)<76)this.takeDamage(enemy.def.damage*1.28);
+          warning.destroy();
+        });
       }
       if(enemy.def.boss&&now>=enemy.specialReadyAt&&dist<330){
         enemy.specialReadyAt=now+(enemy.phase===2?4700:6500);
@@ -523,7 +557,7 @@ export default class TowerScene extends Phaser.Scene {
   private hitEnemy(enemy:EnemyState,damage:number,crit=false){
     enemy.hp-=damage;
     enemy.sprite.setTint(crit?0xffd36b:0xffffff);
-    this.time.delayedCall(100,()=>{if(enemy.sprite.active)enemy.sprite.clearTint();});
+    this.time.delayedCall(100,()=>{if(enemy.sprite.active){if(enemy.def.elite)enemy.sprite.setTint(enemy.def.affix==='Свирепый'?0xff8a78:enemy.def.affix==='Осквернённый'?0xc5a0ff:0xffd58a);else enemy.sprite.clearTint();}});
     this.showSlash(enemy.sprite.x,enemy.sprite.y,crit?0xffd36b:0xf0b77a);
     if(this.heroId==='mercenary'&&Math.random()<0.22)enemy.nextPoison=this.time.now+2600;
     if(this.equipped.some(id=>id.startsWith('ember-edge')||id.startsWith('dragon-blood')))enemy.nextPoison=Math.max(enemy.nextPoison,this.time.now+3200);
