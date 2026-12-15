@@ -384,7 +384,8 @@ export default class TowerScene extends Phaser.Scene {
     }while(attempts<40);
     const sprite=this.physics.add.sprite(x,y,def.boss?'enemy-boss':'enemy-'+def.id);
     sprite.setDepth(8).setCollideWorldBounds(true);
-    sprite.setScale(def.boss?1.55:def.elite?1.3:1.12);\n    if(def.elite)sprite.setTint(def.affix==='Свирепый'?0xff8a78:def.affix==='Осквернённый'?0xc5a0ff:0xffd58a);
+    sprite.setScale(def.boss?1.55:def.elite?1.3:1.12);
+    if(def.elite)sprite.setTint(def.affix==='Свирепый'?0xff8a78:def.affix==='Осквернённый'?0xc5a0ff:0xffd58a);
     (sprite.body as Phaser.Physics.Arcade.Body).setSize(def.boss?38:22,def.boss?38:22);
     this.physics.add.collider(sprite,this.wallGroup);
     const hp=def.hp*scale;
