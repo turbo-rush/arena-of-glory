@@ -278,7 +278,7 @@ export default class TowerScene extends Phaser.Scene {
           const markX=this.player.x,markY=this.player.y;
           const warning=this.add.circle(markX,markY,30,0xd66b63,0.12).setStrokeStyle(2,0xe68c78,0.7).setDepth(6);
           this.tweens.add({targets:warning,scale:1.35,alpha:0.3,duration:440});
-          this.time.delayedCall(480,()=>{if(this.player?.active&&Phaser.Math.Distance.Between(this.player.x,this.player.y,markX,markY)<38)this.takeDamage(enemy.def.damage*phaseDamage*(1+(this.floor-1)*0.1));warning.destroy();});
+          this.time.delayedCall(480,()=>{if(enemy.sprite.active&&this.player?.active&&Phaser.Math.Distance.Between(this.player.x,this.player.y,markX,markY)<38)this.takeDamage(enemy.def.damage*phaseDamage*(1+(this.floor-1)*0.1));warning.destroy();});
         }
       }
       if(enemy.def.boss&&now>=enemy.specialReadyAt&&dist<330){
@@ -286,7 +286,7 @@ export default class TowerScene extends Phaser.Scene {
         const markX=this.player.x,markY=this.player.y;
         const warning=this.add.circle(markX,markY,74,0xd74e69,0.16).setStrokeStyle(2,0xe87583,0.75).setDepth(5);
         this.tweens.add({targets:warning,scale:1.25,alpha:0.35,duration:650});
-        this.time.delayedCall(720,()=>{if(this.player?.active&&Phaser.Math.Distance.Between(this.player.x,this.player.y,markX,markY)<86)this.takeDamage(enemy.def.damage*(enemy.phase===2?1.8:1.35));warning.destroy();});
+        this.time.delayedCall(720,()=>{if(enemy.sprite.active&&this.player?.active&&Phaser.Math.Distance.Between(this.player.x,this.player.y,markX,markY)<86)this.takeDamage(enemy.def.damage*(enemy.phase===2?1.8:1.35));warning.destroy();});
       }
       if(now<enemy.nextPoison){enemy.hp-=delta*0.012;if(enemy.hp<=0)this.killEnemy(enemy);}
     }
