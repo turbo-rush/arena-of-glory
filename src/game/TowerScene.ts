@@ -198,13 +198,21 @@ export default class TowerScene extends Phaser.Scene {
     } else if(this.floor%3===0){
       for(const dividerY of [200,400])for(let x=64;x<896;x+=32){if(x<416||x>544)this.wallGroup.create(x,dividerY,'wall');}
     }
-    for(let i=0;i<7;i++){
+    let placed=0;
+    for(let attempt=0;attempt<42&&placed<7;attempt++){
       const x=Phaser.Math.Between(150,810), y=Phaser.Math.Between(90,510);
       if(Phaser.Math.Distance.Between(x,y,480,300)<170) continue;
+      // Keep random cover away from existing walls and other cover so corridors stay connected.
+      const overlaps=this.wallGroup.getChildren().some(child=>{
+        const object=child as Phaser.GameObjects.GameObject & {x:number;y:number};
+        return Phaser.Math.Distance.Between(x,y,object.x,object.y)<68;
+      });
+      if(overlaps)continue;
       g.fillStyle(0x090d14,0.65);g.fillRoundedRect(x-18,y-13,38,34,4);
       g.fillStyle(0x303b49);g.fillRoundedRect(x-16,y-16,32,30,4);
       g.fillStyle(0x46515f,0.65);g.fillRect(x-12,y-13,24,4);
       const block=this.wallGroup.create(x,y,'wall');block.setScale(1.05,1).refreshBody();
+      placed++;
     }
     for(const [x,y] of [[70,70],[890,70],[70,530],[890,530]]){
       const flame=this.add.circle(x,y,5,0xff9a52,0.9).setDepth(2);
