@@ -100,7 +100,7 @@ export default class TowerScene extends Phaser.Scene {
 
   private createTextures() {
     const make = (key:string, w:number, h:number, draw:(g:Phaser.GameObjects.Graphics)=>void) => {
-      const g = this.make.graphics({ x:0, y:0, add:false });
+      const g = this.make.graphics({ x:0, y:0 }, false);
       draw(g); g.generateTexture(key,w,h); g.destroy();
     };
     make('wall',32,32,g=>{g.fillStyle(0x272d38);g.fillRect(0,0,32,32);g.fillStyle(0x3c4653);g.fillRect(2,2,28,5);g.fillStyle(0x171c26);g.fillRect(2,9,28,21);g.lineStyle(1,0x59606a,0.5);g.strokeRect(1,1,30,30);});
