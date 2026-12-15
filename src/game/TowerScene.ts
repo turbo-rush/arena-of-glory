@@ -78,6 +78,7 @@ export default class TowerScene extends Phaser.Scene {
   private heroId: HeroId = 'knight';
   private player!: Phaser.Physics.Arcade.Sprite;
   private wallGroup!: Phaser.Physics.Arcade.StaticGroup;
+  private obstaclePoints: {x:number;y:number}[] = [];
   private enemies: EnemyState[] = [];
   private projectiles: Projectile[] = [];
   private caches: TreasureCache[] = [];
@@ -231,6 +232,7 @@ export default class TowerScene extends Phaser.Scene {
     this.children.removeAll(true);
     this.wallGroup=this.physics.add.staticGroup();
     this.drawArena();
+    this.obstaclePoints=this.wallGroup.getChildren().map(child=>{const object=child as Phaser.GameObjects.GameObject & {x:number;y:number};return {x:object.x,y:object.y};});
     this.player=this.physics.add.sprite(480,300,'hero-'+this.heroId);
     this.player.setDepth(10).setCollideWorldBounds(true);
     this.player.setScale(1.35);
@@ -340,6 +342,28 @@ export default class TowerScene extends Phaser.Scene {
     }
   }
 
+  private enemySteering(x:number,y:number,targetX:number,targetY:number){
+    const dx=targetX-x,dy=targetY-y,length=Math.hypot(dx,dy)||1;
+    const desiredX=dx/length,desiredY=dy/length;
+    const candidates=[0,Math.PI/4,-Math.PI/4,Math.PI/2,-Math.PI/2,Math.PI*3/4,-Math.PI*3/4,Math.PI];
+    let bestX=desiredX,bestY=desiredY,bestScore=-Infinity;
+    for(const offset of candidates){
+      const angle=Math.atan2(desiredY,desiredX)+offset;
+      const vx=Math.cos(angle),vy=Math.sin(angle);
+      const probeX=x+vx*48,probeY=y+vy*48;
+      let clearance=70;
+      for(const wall of this.obstaclePoints){
+        const distance=Phaser.Math.Distance.Between(probeX,probeY,wall.x,wall.y);
+        if(distance<clearance)clearance=distance;
+        if(clearance<20)break;
+      }
+      const alignment=vx*desiredX+vy*desiredY;
+      const score=alignment*2.2+Phaser.Math.Clamp((clearance-22)/48,0,1)*1.1;
+      if(score>bestScore){bestScore=score;bestX=vx;bestY=vy;}
+    }
+    return {x:bestX,y:bestY};
+  }
+
   private spawnEnemy(def:MonsterDef,index:number) {
     const scale=1+(this.floor-1)*0.115;
     let x=480,y=100,attempts=0;
@@ -389,7 +413,7 @@ export default class TowerScene extends Phaser.Scene {
       if(enemy.def.boss&&enemy.phase===1&&enemy.hp<=enemy.maxHp*0.55){enemy.phase=2;enemy.sprite.setTint(0xff6680);enemy.nextAttack=now+350;enemy.specialReadyAt=now+900;}
       const phaseSpeed=enemy.phase===2?1.48:1;
       const phaseDamage=enemy.phase===2?1.35:1;
-      if(ranged&&dist<210){eb.setVelocity(0,0);} else if(dist>enemy.def.range+8){eb.setVelocity(dx/dist*enemy.def.speed*phaseSpeed*(1+(this.floor-1)*0.012),dy/dist*enemy.def.speed*phaseSpeed*(1+(this.floor-1)*0.012));} else eb.setVelocity(0,0);
+      if(ranged&&dist<210){eb.setVelocity(0,0);} else if(dist>enemy.def.range+8){const steer=this.enemySteering(enemy.sprite.x,enemy.sprite.y,this.player.x,this.player.y);const speed=enemy.def.speed*phaseSpeed*(1+(this.floor-1)*0.012);eb.setVelocity(steer.x*speed,steer.y*speed);} else eb.setVelocity(0,0);
       const barY=enemy.sprite.y-(enemy.def.boss?43:25);
       enemy.healthBg.setPosition(enemy.sprite.x,barY);
       enemy.healthFill.setPosition(enemy.sprite.x-enemy.healthBarWidth/2+1,barY);
