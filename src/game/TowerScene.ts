@@ -88,6 +88,7 @@ export default class TowerScene extends Phaser.Scene {
     this.game.events.on('tower:ability', this.useAbility, this);
     this.game.events.on('tower:dodge', this.dodge, this);
     this.game.events.on('tower:potion', this.usePotion, this);
+    this.game.events.on('tower:equip', this.equipItem, this);
     this.game.events.on('tower:next-floor', this.nextFloor, this);
     this.game.events.on('tower:restart', this.restartRun, this);
     this.drawArena();
@@ -175,8 +176,11 @@ export default class TowerScene extends Phaser.Scene {
     this.cleared=false;this.gameOver=false;this.bossFloor=this.floor%5===0;
     this.projectiles.forEach(p=>p.shape.destroy());this.projectiles=[];
     this.enemies.forEach(e=>e.sprite.destroy());this.enemies=[];
-    this.drawArena();
     if(this.player){this.player.destroy();}
+    this.wallGroup.clear(true,true);
+    this.children.removeAll(true);
+    this.wallGroup=this.physics.add.staticGroup();
+    this.drawArena();
     this.player=this.physics.add.sprite(480,300,'hero-'+this.heroId);
     this.player.setDepth(10).setCollideWorldBounds(true);
     this.player.setScale(1.35);
@@ -322,8 +326,23 @@ export default class TowerScene extends Phaser.Scene {
   private usePotion(){
     if(this.hp>=this.maxHp||this.gameOver||this.cleared)return;
     const potion=this.inventory.find(i=>i.kind==='potion');
-    if(potion){this.hp=Math.min(this.maxHp,this.hp+potion.power);this.inventory=this.inventory.filter(i=>i.id!==potion.id);}
-    else this.hp=Math.min(this.maxHp,this.hp+28);
+    if(!potion)return;
+    this.hp=Math.min(this.maxHp,this.hp+potion.power);
+    this.inventory=this.inventory.filter(i=>i.id!==potion.id);
+    this.emitHud(true);
+  }
+
+  private equipItem(id:string){
+    const item=this.inventory.find(i=>i.id===id);
+    if(!item||item.kind==='potion'||this.equipped.includes(id))return;
+    this.equipped.push(id);
+    if(item.kind==='weapon')this.damageBonus+=item.power;
+    if(item.kind==='armor'){this.maxHp+=item.power;this.hp=Math.min(this.maxHp,this.hp+item.power);}
+    if(item.kind==='artifact'){
+      if(item.id.startsWith('iron-heart')){this.maxHp+=item.power;this.hp=Math.min(this.maxHp,this.hp+item.power);}
+      else if(item.id.startsWith('abyss-heart')){this.damageBonus+=Math.round(item.power*0.7);this.maxHp=Math.max(40,this.maxHp-15);this.hp=Math.min(this.hp,this.maxHp);}
+      else this.damageBonus+=Math.max(1,Math.round(item.power*0.35));
+    }
     this.emitHud(true);
   }
 
