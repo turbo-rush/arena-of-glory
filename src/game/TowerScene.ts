@@ -726,7 +726,8 @@ export default class TowerScene extends Phaser.Scene {
   private clearFloor(){
     this.cleared=true;this.moveVector={x:0,y:0};
     (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0,0);
-    const reward=rollLoot(this.floor);
+    // Boss floors guarantee at least a rare reward, so milestone victories feel meaningful.
+    const reward=rollLoot(this.floor,this.bossFloor?'Редкий':undefined);
     this.inventory.push(reward);
     if(this.secretTrialActive){
       const secretReward=rollLoot(this.floor+8);
