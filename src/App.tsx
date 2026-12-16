@@ -47,6 +47,7 @@ function App() {
   const [gameMode,setGameMode]=useState<'tower'|'dungeon'>('tower');
   const [telegramUser,setTelegramUser]=useState<TelegramUser|null>(null);
   const [telegramStatus,setTelegramStatus]=useState<'checking'|'connected'|'outside'|'setup-required'|'error'>('checking');
+  const [telegramError,setTelegramError]=useState('');
   const [reward,setReward]=useState<LootItem|null>(null);
   const [joystick,setJoystick]=useState({x:0,y:0});
   const [menu,setMenu]=useState<'none'|'inventory'|'bestiary'|'leaderboard'|'forge'|'dungeons'|'profile'>('none');
@@ -72,8 +73,8 @@ function App() {
           setTelegramUser(data.user as TelegramUser);setTelegramStatus('connected');
           if(!window.localStorage.getItem('tod-profile-name'))setProfileName(data.user.first_name||'Путник');
         }else if(data.reason==='telegram_bot_token_not_configured')setTelegramStatus('setup-required');
-        else setTelegramStatus('error');
-      }).catch(()=>{if(!cancelled)setTelegramStatus('error');});
+        else {setTelegramError(typeof data.reason==='string'?data.reason:`http_${response.status}`);setTelegramStatus('error');}
+      }).catch(error=>{if(!cancelled){setTelegramError(error instanceof Error?error.message:'network_or_invalid_response');setTelegramStatus('error');}});
     return ()=>{cancelled=true;};
   },[]);
 
@@ -138,7 +139,7 @@ function App() {
         <div className="profile-main-info"><span className="eyebrow">ПЕРСОНАЖ ИГРОКА</span><label className="profile-field">ИМЯ ПУТНИКА<input value={profileName} maxLength={20} onChange={event=>setProfileName(event.target.value)} placeholder={telegramUser?.first_name||'Путник'}/></label><h2>{hero.name}</h2><p>{hero.title} · {hero.role}</p><div className="profile-quick-stats"><div><b>{bestFloor||'—'}</b><small>РЕКОРД ЭТАЖА</small></div><div><b>{hud.level}</b><small>УРОВЕНЬ</small></div><div><b>{hud.souls}</b><small>ДУШИ</small></div></div></div>
       </div>
       <div className="profile-class-picker"><div className="profile-section-head"><div><span className="eyebrow">КОЛЛЕКЦИЯ ГЕРОЕВ</span><h2>ВЫБЕРИ СВОЕГО БОЙЦА</h2></div><span>6 КЛАССОВ</span></div><div className="profile-class-grid">{HERO_CLASSES.map(item=><button key={item.id} className={'profile-class-card '+(selectedHero===item.id?'selected':'')} onClick={()=>{setSelectedHero(item.id);window.localStorage.setItem('tod-selected-hero',item.id);}} style={{'--hero-color':item.color} as React.CSSProperties}><HeroSprite hero={item}/><span><b>{item.name}</b><small>{item.role}</small></span><i>{selectedHero===item.id?'✓':'+'}</i></button>)}</div></div>
-      <div className="profile-home-footer"><div><b>{telegramUser?`Привет, ${telegramUser.first_name}!`:'ПРОФИЛЬ ИГРОКА'}</b><small>{telegramStatus==='connected'?'Аккаунт Telegram подтверждён сервером.':telegramStatus==='setup-required'?'Добавьте BOT_TOKEN в Vercel, чтобы включить проверку аккаунта.':'Локальный профиль сохранён на этом устройстве.'}</small></div><button className="primary-button" onClick={()=>setScreen('mode')}>ПЕРЕЙТИ К ВЫБОРУ РЕЖИМА <span>↗</span></button></div>
+      <div className="profile-home-footer"><div><b>{telegramUser?`Привет, ${telegramUser.first_name}!`:'ПРОФИЛЬ ИГРОКА'}</b><small>{telegramStatus==='connected'?'Аккаунт Telegram подтверждён сервером.':telegramStatus==='setup-required'?'Добавьте BOT_TOKEN в Vercel, чтобы включить проверку аккаунта.':telegramStatus==='error'?`Ошибка проверки: ${telegramError||'unknown_error'}.`:'Локальный профиль сохранён на этом устройстве.'}</small></div><button className="primary-button" onClick={()=>setScreen('mode')}>ПЕРЕЙТИ К ВЫБОРУ РЕЖИМА <span>↗</span></button></div>
     </section><footer className="footer-line"><span>© TOWER OF DOOM</span><span>ТВОЯ ИСТОРИЯ · ТВОЙ ВЫБОР</span><span>SEASON I</span></footer>
   </main>;
 
