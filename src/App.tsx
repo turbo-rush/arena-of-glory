@@ -40,7 +40,7 @@ function App() {
   const mountRef=useRef<HTMLDivElement>(null);
   const gameRef=useRef<Phaser.Game|null>(null);
   const [hud,setHud]=useState<TowerHud>(initialHud);
-  const [selectedHero,setSelectedHero]=useState<HeroId>('knight');
+  const [selectedHero,setSelectedHero]=useState<HeroId>(()=>{const saved=window.localStorage.getItem('tod-selected-hero');return HERO_CLASSES.some(hero=>hero.id===saved)?saved as HeroId:'knight';});
   const [started,setStarted]=useState(false);
   const [showClasses,setShowClasses]=useState(false);
   const [screen,setScreen]=useState<AppScreen>('profile');
@@ -62,7 +62,7 @@ function App() {
     const webApp=window.Telegram?.WebApp;
     if(!webApp){setTelegramStatus('outside');return;}
     webApp.ready();webApp.expand();
-    if(!webApp.initData){setTelegramStatus('error');return;}
+    if(!webApp.initData){setTelegramStatus('outside');return;}
     let cancelled=false;
     fetch('/api/telegram-auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:webApp.initData})})
       .then(async response=>({response,data:await response.json()}))
