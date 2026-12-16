@@ -36,13 +36,29 @@ export async function loadCloudSave(): Promise<CloudSave | null> {
   return result?.save ?? null;
 }
 
+export type CloudSaveStatus = "idle" | "queued" | "saving" | "saved" | "error";
+let cloudSaveStatus: CloudSaveStatus = "idle";
+const statusListeners = new Set<(status: CloudSaveStatus) => void>();
+
+function setCloudSaveStatus(status: CloudSaveStatus): void {
+  cloudSaveStatus = status;
+  statusListeners.forEach(listener => listener(status));
+}
+
+export function subscribeCloudSaveStatus(listener: (status: CloudSaveStatus) => void): () => void {
+  statusListeners.add(listener);
+  listener(cloudSaveStatus);
+  return () => statusListeners.delete(listener);
+}
+
 let saveQueue: Promise<void> = Promise.resolve();
 
-async function saveWithRetry(snapshot: Record<string, unknown>, attempts = 3): Promise<void> {
+async function saveWithRetry(snapshot: Record<string, unknown>, attempts = 3): Promise<boolean> {
+  setCloudSaveStatus("saving");
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
       const result = await requestCloud(snapshot);
-      if (result) return;
+      if (result) return true;
     } catch {
       // Retry transient network and server errors; local progress remains authoritative offline.
     }
@@ -50,6 +66,7 @@ async function saveWithRetry(snapshot: Record<string, unknown>, attempts = 3): P
       await new Promise(resolve => window.setTimeout(resolve, 500 * (2 ** attempt)));
     }
   }
+  return false;
 }
 
 export function queueCloudSave(): void {
@@ -75,5 +92,9 @@ export function queueCloudSave(): void {
   } catch {
     return;
   }
-  saveQueue = saveQueue.then(() => saveWithRetry(snapshot)).catch(() => {});
+  setCloudSaveStatus("queued");
+  saveQueue = saveQueue.then(async () => {
+    const saved = await saveWithRetry(snapshot);
+    setCloudSaveStatus(saved ? "saved" : "error");
+  }).catch(() => setCloudSaveStatus("error"));
 }
