@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type Phaser from 'phaser';
 import type { TowerHud } from './game/TowerScene';
-import { loadCloudSave, queueCloudSave } from './game/cloudSave';
+import { loadCloudSave, queueCloudSave, subscribeCloudSaveStatus, type CloudSaveStatus } from './game/cloudSave';
 import { HERO_CLASSES, MONSTERS, BOSSES, type HeroClass, type HeroId, type LootItem } from './game/towerContent';
 
 const initialHud: TowerHud = {
@@ -49,6 +49,7 @@ function App() {
   const [telegramUser,setTelegramUser]=useState<TelegramUser|null>(null);
   const [telegramStatus,setTelegramStatus]=useState<'checking'|'connected'|'outside'|'setup-required'|'error'>('checking');
   const [telegramError,setTelegramError]=useState('');
+  const [cloudSaveStatus,setCloudSaveStatus]=useState<CloudSaveStatus>('idle');
   const [reward,setReward]=useState<LootItem|null>(null);
   const [joystick,setJoystick]=useState({x:0,y:0});
   const [menu,setMenu]=useState<'none'|'inventory'|'bestiary'|'leaderboard'|'forge'|'dungeons'|'profile'>('none');
@@ -59,6 +60,7 @@ function App() {
   const [gameLoadError,setGameLoadError]=useState(false);
 
   useEffect(()=>{window.localStorage.setItem('tod-profile-name',profileName.trim().slice(0,20)||'Путник');},[profileName]);
+  useEffect(()=>subscribeCloudSaveStatus(setCloudSaveStatus),[]);
 
   useEffect(()=>{
     const webApp=window.Telegram?.WebApp;
@@ -159,7 +161,7 @@ function App() {
         <div className="profile-main-info"><span className="eyebrow">ПЕРСОНАЖ ИГРОКА</span><label className="profile-field">ИМЯ ПУТНИКА<input value={profileName} maxLength={20} onChange={event=>setProfileName(event.target.value)} onBlur={()=>queueCloudSave()} placeholder={telegramUser?.first_name||'Путник'}/></label><h2>{hero.name}</h2><p>{hero.title} · {hero.role}</p><div className="profile-quick-stats"><div><b>{bestFloor||'—'}</b><small>РЕКОРД ЭТАЖА</small></div><div><b>{hud.level}</b><small>УРОВЕНЬ</small></div><div><b>{hud.souls}</b><small>ДУШИ</small></div></div></div>
       </div>
       <div className="profile-class-picker"><div className="profile-section-head"><div><span className="eyebrow">КОЛЛЕКЦИЯ ГЕРОЕВ</span><h2>ВЫБЕРИ СВОЕГО БОЙЦА</h2></div><span>6 КЛАССОВ</span></div><div className="profile-class-grid">{HERO_CLASSES.map(item=><button key={item.id} className={'profile-class-card '+(selectedHero===item.id?'selected':'')} onClick={()=>{setSelectedHero(item.id);window.localStorage.setItem('tod-selected-hero',item.id);queueCloudSave();}} style={{'--hero-color':item.color} as React.CSSProperties}><HeroSprite hero={item}/><span><b>{item.name}</b><small>{item.role}</small></span><i>{selectedHero===item.id?'✓':'+'}</i></button>)}</div></div>
-      <div className="profile-home-footer"><div><b>{telegramUser?`Привет, ${telegramUser.first_name}!`:'ПРОФИЛЬ ИГРОКА'}</b><small>{telegramStatus==='connected'?'Аккаунт Telegram подтверждён сервером.':telegramStatus==='setup-required'?'Добавьте BOT_TOKEN в Vercel, чтобы включить проверку аккаунта.':telegramStatus==='error'?`Ошибка проверки: ${telegramError||'unknown_error'}.`:'Локальный профиль сохранён на этом устройстве.'}</small></div><button className="primary-button" onClick={()=>setScreen('mode')}>ПЕРЕЙТИ К ВЫБОРУ РЕЖИМА <span>↗</span></button></div>
+      <div className="profile-home-footer"><div><b>{telegramUser?`Привет, ${telegramUser.first_name}!`:'ПРОФИЛЬ ИГРОКА'}</b><small>{telegramStatus==='connected'?'Аккаунт Telegram подтверждён сервером.':telegramStatus==='setup-required'?'Добавьте BOT_TOKEN в Vercel, чтобы включить проверку аккаунта.':telegramStatus==='error'?`Ошибка проверки: ${telegramError||'unknown_error'}.`:'Локальный профиль сохранён на этом устройстве.'}</small>{telegramStatus==='connected'&&<small role="status" aria-live="polite" style={{display:'block',marginTop:'6px',color:cloudSaveStatus==='error'?'#ff8b82':cloudSaveStatus==='saved'?'#9ed9b0':'#b9c5d4'}}>{cloudSaveStatus==='queued'?'Облачное сохранение в очереди…':cloudSaveStatus==='saving'?'Сохраняем прогресс в облако…':cloudSaveStatus==='saved'?'✓ Прогресс сохранён в облаке':cloudSaveStatus==='error'?'Нет связи с облаком — локальный прогресс сохранён':'Облачная синхронизация подключена'}</small>}</div><button className="primary-button" onClick={()=>setScreen('mode')}>ПЕРЕЙТИ К ВЫБОРУ РЕЖИМА <span>↗</span></button></div>
     </section><footer className="footer-line"><span>© TOWER OF DOOM</span><span>ТВОЯ ИСТОРИЯ · ТВОЙ ВЫБОР</span><span>SEASON I</span></footer>
   </main>;
 
