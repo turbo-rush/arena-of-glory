@@ -74,7 +74,12 @@ function App() {
           setTelegramUser(data.user as TelegramUser);setTelegramStatus('connected');
           if(!window.localStorage.getItem('tod-profile-name'))setProfileName(data.user.first_name||'Путник');
           void loadCloudSave().then(remote=>{
-            const profile=remote?.profile;
+            if(!remote){
+              // Seed a cloud profile for a newly linked Telegram account.
+              queueCloudSave();
+              return;
+            }
+            const profile=remote.profile;
             if(!profile)return;
             if(!window.localStorage.getItem('tod-selected-hero')&&typeof profile.selectedHero==='string'&&HERO_CLASSES.some(item=>item.id===profile.selectedHero)){
               window.localStorage.setItem('tod-selected-hero',profile.selectedHero);setSelectedHero(profile.selectedHero as HeroId);
