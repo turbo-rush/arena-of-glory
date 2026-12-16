@@ -69,6 +69,8 @@ interface SavedRun {
   inventory: LootItem[];
   equipped: string[];
   setBonusTiers: Record<string,number>;
+  metaDamage: number;
+  metaVitality: number;
 }
 
 export interface TowerHud {
@@ -822,7 +824,7 @@ export default class TowerScene extends Phaser.Scene {
       if(!raw)return null;
       const value=JSON.parse(raw) as Partial<SavedRun>;
       const validHero=HERO_CLASSES.some(hero=>hero.id===value.heroId);
-      const numeric=['floor','hp','maxHp','xp','xpNext','level','gold','kills','damageBonus','hpBonus','critBonus','attackCount'] as const;
+      const numeric=['floor','hp','maxHp','xp','xpNext','level','gold','kills','damageBonus','hpBonus','critBonus','attackCount','metaDamage','metaVitality'] as const;
       if(value.version!==1||!validHero||numeric.some(key=>typeof value[key]!=='number'||!Number.isFinite(value[key])||(value[key] as number)<0))return null;
       if(!Array.isArray(value.inventory)||!value.inventory.every(item=>item&&typeof item.id==='string'&&typeof item.name==='string'&&typeof item.power==='number'))return null;
       if(!Array.isArray(value.equipped)||!value.equipped.every(id=>typeof id==='string'))return null;
@@ -839,7 +841,8 @@ export default class TowerScene extends Phaser.Scene {
       hp:this.hp,maxHp:this.maxHp,xp:this.xp,xpNext:this.xpNext,level:this.level,
       gold:this.gold,kills:this.kills,damageBonus:this.damageBonus,hpBonus:this.hpBonus,
       critBonus:this.critBonus,attackCount:this.attackCount,lastVowReady:this.lastVowReady,
-      inventory:this.inventory,equipped:this.equipped,setBonusTiers:this.setBonusTiers
+      inventory:this.inventory,equipped:this.equipped,setBonusTiers:this.setBonusTiers,
+      metaDamage:this.meta.damage,metaVitality:this.meta.vitality
     };
     try{window.localStorage.setItem('tod-run',JSON.stringify(save));}catch{/* Keep the run playable if storage is full or blocked. */}
   }
@@ -850,10 +853,12 @@ export default class TowerScene extends Phaser.Scene {
     this.heroId=saved.heroId;
     this.heroDef=HERO_CLASSES.find(hero=>hero.id===saved.heroId)??HERO_CLASSES[1];
     this.meta=this.loadMeta();
-    this.floor=saved.floor;this.hp=Math.min(saved.hp,saved.maxHp);this.maxHp=saved.maxHp;
+    const extraDamage=Math.max(0,this.meta.damage-saved.metaDamage);
+    const extraVitality=Math.max(0,this.meta.vitality-saved.metaVitality);
+    this.floor=saved.floor;this.maxHp=saved.maxHp+extraVitality*12;this.hp=Math.min(saved.hp+extraVitality*12,this.maxHp);
     this.xp=saved.xp;this.xpNext=saved.xpNext;this.level=saved.level;
-    this.gold=saved.gold;this.kills=saved.kills;this.damageBonus=saved.damageBonus;
-    this.hpBonus=saved.hpBonus;this.critBonus=saved.critBonus;this.attackCount=saved.attackCount;
+    this.gold=saved.gold;this.kills=saved.kills;this.damageBonus=saved.damageBonus+extraDamage;
+    this.hpBonus=saved.hpBonus+extraVitality*12;this.critBonus=saved.critBonus;this.attackCount=saved.attackCount;
     this.lastVowReady=saved.lastVowReady;this.inventory=[...saved.inventory];
     this.equipped=[...saved.equipped];this.setBonusTiers={...saved.setBonusTiers};
     this.deathRewarded=false;this.cleared=false;this.gameOver=false;
