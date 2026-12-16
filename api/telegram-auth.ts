@@ -15,10 +15,10 @@ export default async function handler(req:RequestLike,res:ResponseLike) {
     const authDate=Number(params.get('auth_date'));
     const now=Math.floor(Date.now()/1000);
     if(!Number.isFinite(authDate)||authDate<=0||now-authDate>86400||authDate-now>60)return res.status(401).json({authenticated:false,reason:'expired_init_data'});
-    const checkString=[...params.entries()].filter(([key])=>key!=='hash'&&key!=='signature').sort(([a],[b])=>a<b?-1:a>b?1:0).map(([key,value])=>key+'='+value).join('\n');
+    const checkString=[...params.entries()].filter(([key])=>key!=='hash').sort(([a],[b])=>a<b?-1:a>b?1:0).map(([key,value])=>key+'='+value).join('\n');
     const encoder=new TextEncoder();
-    const initialKey=await crypto.subtle.importKey('raw',encoder.encode('WebAppData'),{name:'HMAC',hash:'SHA-256'},false,['sign']);
-    const secret=await crypto.subtle.sign('HMAC',initialKey,encoder.encode(botToken));
+    const initialKey=await crypto.subtle.importKey('raw',encoder.encode(botToken),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+    const secret=await crypto.subtle.sign('HMAC',initialKey,encoder.encode('WebAppData'));
     const signingKey=await crypto.subtle.importKey('raw',secret,{name:'HMAC',hash:'SHA-256'},false,['sign']);
     const digest=new Uint8Array(await crypto.subtle.sign('HMAC',signingKey,encoder.encode(checkString)));
     const calculated=[...digest].map(value=>value.toString(16).padStart(2,'0')).join('');
