@@ -187,7 +187,7 @@ export default class TowerScene extends Phaser.Scene {
     const tiers={green:{floor:5,rooms:4},yellow:{floor:10,rooms:5},orange:{floor:15,rooms:5},red:{floor:20,rooms:6},blue:{floor:25,rooms:6},purple:{floor:30,rooms:7}};
     const config=tiers[payload.tier]??tiers.green;
     this.dungeonMode=true;this.dungeonTier=payload.tier;this.dungeonRoom=1;this.dungeonRooms=config.rooms;this.dungeonComplete=false;
-    this.startRun(payload.heroId);
+    this.startRun(payload.heroId,true);
     this.dungeonMode=true;this.floor=config.floor;this.spawnFloor();this.emitHud(true);
   }
   private exitDungeon(){
@@ -292,8 +292,8 @@ export default class TowerScene extends Phaser.Scene {
     }
   }
 
-  startRun(id: HeroId) {
-    try { window.localStorage.removeItem('tod-run'); } catch { /* Storage may be unavailable. */ }
+  startRun(id: HeroId,preserveSavedRun=false) {
+    if(!preserveSavedRun){try { window.localStorage.removeItem('tod-run'); } catch { /* Storage may be unavailable. */ }}
     this.heroId=id;
     this.heroDef=HERO_CLASSES.find(h=>h.id===id) ?? HERO_CLASSES[1];
     this.meta=this.loadMeta();this.deathRewarded=false;
@@ -901,7 +901,7 @@ export default class TowerScene extends Phaser.Scene {
     // Boss floors guarantee at least a rare reward, so milestone victories feel meaningful.
     const reward=rollLoot(this.floor,this.bossFloor?'Редкий':undefined);
     let shownReward=reward;
-    if(!this.dungeonMode)this.inventory.push(reward);
+    this.inventory.push(reward);
     if(this.dungeonMode&&this.bossFloor){
       const artifacts:Record<typeof this.dungeonTier,LootItem>={
         green:{id:'dungeon-artifact-green',name:'Изумрудный оберег',kind:'artifact',rarity:'Необычный',description:'+10% к максимальному здоровью.',power:10,icon:'✧',color:'#79b987'},
@@ -946,7 +946,7 @@ export default class TowerScene extends Phaser.Scene {
     this.floor++;this.hp=Math.min(this.maxHp,this.hp+Math.ceil(this.maxHp*0.08));this.spawnFloor();
   }
 
-  private restartRun(){this.startRun(this.heroId);}
+  private restartRun(){if(this.dungeonMode){this.startDungeon({heroId:this.heroId,tier:this.dungeonTier});return;}this.startRun(this.heroId);}
 
   private loadRun():SavedRun|null{
     try{
