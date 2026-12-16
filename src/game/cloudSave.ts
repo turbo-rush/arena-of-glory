@@ -17,7 +17,7 @@ function getInitData(): string {
 
 async function requestCloud(body: Record<string, unknown>): Promise<any> {
   const initData = getInitData();
-  if (!initData) return null;
+  if (!initData) throw new Error("telegram_init_data_missing");
   const response = await fetch(SAVE_ENDPOINT, {
     method: "POST",
     headers: {
@@ -27,7 +27,9 @@ async function requestCloud(body: Record<string, unknown>): Promise<any> {
     body: JSON.stringify({ ...body, initData }),
   });
   const result = await response.json().catch(() => null);
-  if (!response.ok || !result?.ok) return null;
+  if (!response.ok || !result?.ok) {
+    throw new Error(typeof result?.error === "string" ? result.error : `cloud_request_failed_${response.status}`);
+  }
   return result;
 }
 
