@@ -38,6 +38,20 @@ export async function loadCloudSave(): Promise<CloudSave | null> {
 
 let saveQueue: Promise<void> = Promise.resolve();
 
+async function saveWithRetry(snapshot: Record<string, unknown>, attempts = 3): Promise<void> {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      const result = await requestCloud(snapshot);
+      if (result) return;
+    } catch {
+      // Retry transient network and server errors; local progress remains authoritative offline.
+    }
+    if (attempt + 1 < attempts) {
+      await new Promise(resolve => window.setTimeout(resolve, 500 * (2 ** attempt)));
+    }
+  }
+}
+
 export function queueCloudSave(): void {
   if (!getInitData()) return;
   let snapshot: Record<string, unknown>;
@@ -61,5 +75,5 @@ export function queueCloudSave(): void {
   } catch {
     return;
   }
-  saveQueue = saveQueue.then(async () => { await requestCloud(snapshot); }).catch(() => {});
+  saveQueue = saveQueue.then(() => saveWithRetry(snapshot)).catch(() => {});
 }
