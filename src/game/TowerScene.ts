@@ -696,7 +696,7 @@ export default class TowerScene extends Phaser.Scene {
 
   private applySetBonuses(setId:string){
     const equippedItems=this.inventory.filter(item=>this.equipped.includes(item.id)&&item.setId===setId);
-    const count=equippedItems.length;
+    const count=new Set(equippedItems.map(item=>item.setPieceId??item.id)).size;
     const previous=this.setBonusTiers[setId]??0;
     const next=count>=3?3:count>=2?2:0;
     if(next<=previous)return;

@@ -17,3 +17,7 @@
 
 .hero-sprite{display:block;width:auto;height:100%;max-width:100%;image-rendering:pixelated;filter:drop-shadow(0 7px 7px #0008)}.portrait-sprite{position:absolute;bottom:0;height:112px;width:auto;max-width:none}.class-art .hero-sprite{height:86px;width:auto;max-width:none}
 @media(max-width:720px){.portrait-sprite{height:88px}.class-art .hero-sprite{height:68px}}
+
+
+/* Equipment set progress */
+.set-progress{grid-template-columns:34px minmax(0,1fr);background:linear-gradient(110deg,#242d3b,#192330);border-color:#756044;box-shadow:inset 3px 0 #c6a16c}.set-progress .item-icon{color:#e2c18a}.set-progress b{color:#f0d7aa}.set-progress small{display:block;color:#c6a16c;font:8px 'DM Mono',monospace;letter-spacing:1.2px;margin-top:4px}.set-progress p{margin:5px 0 8px;color:#aab4c1;font-size:10px}.set-pieces{display:flex;gap:5px}.set-pieces i{display:block;width:28px;height:4px;background:#3c4857;border-radius:4px}.set-pieces i.filled{background:#e2bd7c;box-shadow:0 0 7px #d4a15e88}

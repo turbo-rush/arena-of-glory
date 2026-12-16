@@ -71,6 +71,7 @@ export interface LootItem {
   color: string;
   setId?: string;
   setName?: string;
+  setPieceId?: string;
 }
 
 const LOOT: LootItem[] = [
@@ -86,15 +87,15 @@ const LOOT: LootItem[] = [
   { id:'last-vow', name:'Последняя клятва', kind:'armor', rarity:'Эпический', description:'+35 к здоровью. Один раз спасает от смертельного удара.', power:35, icon:'♜', color:'#a779d5' },
   { id:'soul-needle', name:'Игла душ', kind:'weapon', rarity:'Мифический', description:'+25 к урону. Восстанавливает здоровье при критическом ударе.', power:25, icon:'⚔', color:'#ec6a87' },
   { id:'golden-flask', name:'Флакон жизненной эссенции', kind:'potion', rarity:'Необычный', description:'Восстанавливает 35 здоровья.', power:35, icon:'♧', color:'#79b987' },
-  { id:'graveguard-helm', name:'Шлем последнего дозора', kind:'armor', rarity:'Редкий', description:'+18 к здоровью. Часть комплекта Стража могил.', power:18, icon:'♜', color:'#6aa7d9', setId:'graveguard', setName:'Страж могил' },
-  { id:'graveguard-heart', name:'Сердце каменного стража', kind:'artifact', rarity:'Эпический', description:'+12 к здоровью. Часть комплекта Стража могил.', power:12, icon:'♥', color:'#a779d5', setId:'graveguard', setName:'Страж могил' },
-  { id:'graveguard-plate', name:'Поножи вечной стражи', kind:'armor', rarity:'Легендарный', description:'+26 к здоровью. Часть комплекта Стража могил.', power:26, icon:'◈', color:'#e0a84c', setId:'graveguard', setName:'Страж могил' },
-  { id:'stormblade-edge', name:'Клинок грозового зова', kind:'weapon', rarity:'Редкий', description:'+8 к урону. Часть комплекта Грозовой охоты.', power:8, icon:'⚔', color:'#6aa7d9', setId:'stormhunt', setName:'Грозовая охота' },
-  { id:'stormhunt-charm', name:'Талисман молнии', kind:'artifact', rarity:'Эпический', description:'+5% к критическому удару. Часть комплекта Грозовой охоты.', power:5, icon:'ϟ', color:'#a779d5', setId:'stormhunt', setName:'Грозовая охота' },
-  { id:'stormhunt-boots', name:'Сапоги раскатного грома', kind:'armor', rarity:'Легендарный', description:'+22 к здоровью. Часть комплекта Грозовой охоты.', power:22, icon:'◈', color:'#e0a84c', setId:'stormhunt', setName:'Грозовая охота' },
-  { id:'voidfang-dagger', name:'Кинжал пустотного жала', kind:'weapon', rarity:'Эпический', description:'+12 к урону. Часть комплекта Пустотного жала.', power:12, icon:'†', color:'#a779d5', setId:'voidfang', setName:'Пустотное жало' },
-  { id:'voidfang-eye', name:'Око бездны', kind:'artifact', rarity:'Легендарный', description:'+7% к критическому удару. Часть комплекта Пустотного жала.', power:7, icon:'◉', color:'#e0a84c', setId:'voidfang', setName:'Пустотное жало' },
-  { id:'voidfang-mantle', name:'Мантия беззвёздной ночи', kind:'armor', rarity:'Мифический', description:'+28 к здоровью. Часть комплекта Пустотного жала.', power:28, icon:'◈', color:'#ec6a87', setId:'voidfang', setName:'Пустотное жало' }
+  { id:'graveguard-helm', name:'Шлем последнего дозора', kind:'armor', rarity:'Редкий', description:'+18 к здоровью. Часть комплекта Стража могил.', power:18, icon:'♜', color:'#6aa7d9', setId:'graveguard', setName:'Страж могил', setPieceId:'graveguard-helm' },
+  { id:'graveguard-heart', name:'Сердце каменного стража', kind:'artifact', rarity:'Эпический', description:'+12 к здоровью. Часть комплекта Стража могил.', power:12, icon:'♥', color:'#a779d5', setId:'graveguard', setName:'Страж могил', setPieceId:'graveguard-heart' },
+  { id:'graveguard-plate', name:'Поножи вечной стражи', kind:'armor', rarity:'Легендарный', description:'+26 к здоровью. Часть комплекта Стража могил.', power:26, icon:'◈', color:'#e0a84c', setId:'graveguard', setName:'Страж могил', setPieceId:'graveguard-plate' },
+  { id:'stormblade-edge', name:'Клинок грозового зова', kind:'weapon', rarity:'Редкий', description:'+8 к урону. Часть комплекта Грозовой охоты.', power:8, icon:'⚔', color:'#6aa7d9', setId:'stormhunt', setName:'Грозовая охота', setPieceId:'stormblade-edge' },
+  { id:'stormhunt-charm', name:'Талисман молнии', kind:'artifact', rarity:'Эпический', description:'+5% к критическому удару. Часть комплекта Грозовой охоты.', power:5, icon:'ϟ', color:'#a779d5', setId:'stormhunt', setName:'Грозовая охота', setPieceId:'stormhunt-charm' },
+  { id:'stormhunt-boots', name:'Сапоги раскатного грома', kind:'armor', rarity:'Легендарный', description:'+22 к здоровью. Часть комплекта Грозовой охоты.', power:22, icon:'◈', color:'#e0a84c', setId:'stormhunt', setName:'Грозовая охота', setPieceId:'stormhunt-boots' },
+  { id:'voidfang-dagger', name:'Кинжал пустотного жала', kind:'weapon', rarity:'Эпический', description:'+12 к урону. Часть комплекта Пустотного жала.', power:12, icon:'†', color:'#a779d5', setId:'voidfang', setName:'Пустотное жало', setPieceId:'voidfang-dagger' },
+  { id:'voidfang-eye', name:'Око бездны', kind:'artifact', rarity:'Легендарный', description:'+7% к критическому удару. Часть комплекта Пустотного жала.', power:7, icon:'◉', color:'#e0a84c', setId:'voidfang', setName:'Пустотное жало', setPieceId:'voidfang-eye' },
+  { id:'voidfang-mantle', name:'Мантия беззвёздной ночи', kind:'armor', rarity:'Мифический', description:'+28 к здоровью. Часть комплекта Пустотного жала.', power:28, icon:'◈', color:'#ec6a87', setId:'voidfang', setName:'Пустотное жало', setPieceId:'voidfang-mantle' }
 ];
 
 const rarityWeight: Record<Rarity, number> = {
