@@ -51,6 +51,12 @@ export function subscribeCloudSaveStatus(listener: (status: CloudSaveStatus) => 
   return () => statusListeners.delete(listener);
 }
 
+export function isLocalCloudSaveNewer(remoteUpdatedAt?: string): boolean {
+  const localUpdatedAt = Number(window.localStorage.getItem("tod-local-updated-at") || 0);
+  const remoteTime = remoteUpdatedAt ? Date.parse(remoteUpdatedAt) : 0;
+  return Number.isFinite(localUpdatedAt) && localUpdatedAt > (Number.isFinite(remoteTime) ? remoteTime : 0);
+}
+
 let saveQueue: Promise<void> = Promise.resolve();
 
 async function saveWithRetry(snapshot: Record<string, unknown>, attempts = 3): Promise<boolean> {
@@ -73,6 +79,7 @@ export function queueCloudSave(): void {
   if (!getInitData()) return;
   let snapshot: Record<string, unknown>;
   try {
+    window.localStorage.setItem("tod-local-updated-at", String(Date.now()));
     const readJson = (key: string, fallback: unknown) => {
       const raw = window.localStorage.getItem(key);
       if (!raw) return fallback;
