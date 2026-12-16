@@ -96,6 +96,11 @@ export interface TowerHud {
   metaDamage: number;
   metaVitality: number;
   continueAvailable: boolean;
+  dungeonMode: boolean;
+  dungeonRoom: number;
+  dungeonRooms: number;
+  dungeonTier: 'green'|'yellow'|'orange'|'red'|'blue'|'purple';
+  dungeonComplete: boolean;
 }
 
 export default class TowerScene extends Phaser.Scene {
@@ -139,6 +144,12 @@ export default class TowerScene extends Phaser.Scene {
   private cleared = false;
   private gameOver = false;
   private bossFloor = false;
+  private dungeonMode = false;
+  private dungeonTier: 'green'|'yellow'|'orange'|'red'|'blue'|'purple' = 'green';
+  private dungeonRoom = 0;
+  private dungeonRooms = 0;
+  private dungeonComplete = false;
+  private dungeonArtifactClaims = new Set<string>();
   private lastHud = 0;
 
   constructor() { super('TowerScene'); }
@@ -151,6 +162,8 @@ export default class TowerScene extends Phaser.Scene {
     this.cursors = this.input.keyboard!.createCursorKeys();
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,SPACE,SHIFT,ONE,TWO,THREE') as Record<string, Phaser.Input.Keyboard.Key>;
     this.game.events.on('tower:start', this.handleStart, this);
+    this.game.events.on('dungeon:start', this.startDungeon, this);
+    this.game.events.on('dungeon:exit', this.exitDungeon, this);
     this.game.events.on('tower:continue', this.continueRun, this);
     this.game.events.on('tower:move', this.handleMove, this);
     this.game.events.on('tower:attack', this.performAttack, this);
@@ -169,7 +182,18 @@ export default class TowerScene extends Phaser.Scene {
     this.add.text(480, 310, 'Башня ждёт твоего решения', { fontFamily:'monospace', fontSize:'12px', color:'#8e98a9' }).setOrigin(0.5).setDepth(50);
   }
 
-  private handleStart(id: HeroId) { this.startRun(id); }
+  private handleStart(id: HeroId) { this.dungeonMode=false; this.startRun(id); }
+  private startDungeon(payload:{heroId:HeroId;tier:'green'|'yellow'|'orange'|'red'|'blue'|'purple'}){
+    const tiers={green:{floor:5,rooms:4},yellow:{floor:10,rooms:5},orange:{floor:15,rooms:5},red:{floor:20,rooms:6},blue:{floor:25,rooms:6},purple:{floor:30,rooms:7}};
+    const config=tiers[payload.tier]??tiers.green;
+    this.dungeonMode=true;this.dungeonTier=payload.tier;this.dungeonRoom=1;this.dungeonRooms=config.rooms;this.dungeonComplete=false;
+    this.startRun(payload.heroId);
+    this.dungeonMode=true;this.floor=config.floor;this.spawnFloor();this.emitHud(true);
+  }
+  private exitDungeon(){
+    this.dungeonMode=false;this.dungeonComplete=false;this.dungeonRoom=0;this.dungeonRooms=0;
+    this.cleared=false;this.gameOver=false;this.emitHud(true);
+  }
   private handleMove(value: {x:number;y:number}) { this.moveVector = value; }
 
   private createTextures() {
@@ -281,7 +305,7 @@ export default class TowerScene extends Phaser.Scene {
   }
 
   private spawnFloor() {
-    this.cleared=false;this.gameOver=false;this.bossFloor=this.floor%5===0;this.secretTrialActive=false;this.secretGate=null;
+    this.cleared=false;this.gameOver=false;this.bossFloor=this.dungeonMode?this.dungeonRoom===this.dungeonRooms:this.floor%5===0;this.secretTrialActive=false;this.secretGate=null;
     this.projectiles.forEach(p=>p.shape.destroy());this.projectiles=[];
     this.enemies.forEach(e=>e.sprite.destroy());this.enemies=[];
     if(this.player){this.player.destroy();}
@@ -305,7 +329,7 @@ export default class TowerScene extends Phaser.Scene {
       const minionCount=Math.min(2+Math.floor(this.floor/20),4);
       for(let i=0;i<minionCount;i++) this.spawnEnemy(monsterForFloor(this.floor,i+2),i+count);
     }
-    this.add.text(480,28,'ЭТАЖ '+this.floor,{fontFamily:'monospace',fontSize:'14px',color:'#d5c9b2',fontStyle:'bold'}).setOrigin(0.5).setDepth(20);
+    this.add.text(480,28,this.dungeonMode?'ПОДЗЕМЕЛЬЕ · КОМНАТА '+this.dungeonRoom+'/'+this.dungeonRooms:'ЭТАЖ '+this.floor,{fontFamily:'monospace',fontSize:'14px',color:'#d5c9b2',fontStyle:'bold'}).setOrigin(0.5).setDepth(20);
     this.emitHud(true);
   }
 
@@ -876,7 +900,27 @@ export default class TowerScene extends Phaser.Scene {
     (this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0,0);
     // Boss floors guarantee at least a rare reward, so milestone victories feel meaningful.
     const reward=rollLoot(this.floor,this.bossFloor?'Редкий':undefined);
-    this.inventory.push(reward);
+    let shownReward=reward;
+    if(!this.dungeonMode)this.inventory.push(reward);
+    if(this.dungeonMode&&this.bossFloor){
+      const artifacts:Record<typeof this.dungeonTier,LootItem>={
+        green:{id:'dungeon-artifact-green',name:'Изумрудный оберег',kind:'artifact',rarity:'Необычный',description:'+10% к максимальному здоровью.',power:10,icon:'✧',color:'#79b987'},
+        yellow:{id:'dungeon-artifact-yellow',name:'Солнечная печать',kind:'artifact',rarity:'Редкий',description:'+8 к урону и +5% к шансу критического удара.',power:8,icon:'☼',color:'#e4c75e'},
+        orange:{id:'dungeon-artifact-orange',name:'Сердце кузни',kind:'artifact',rarity:'Эпический',description:'+16 к урону после уклонения.',power:16,icon:'◆',color:'#e89b60'},
+        red:{id:'dungeon-artifact-red',name:'Кровавый кристалл',kind:'artifact',rarity:'Легендарный',description:'+18% к урону по боссам.',power:18,icon:'♦',color:'#e17b7b'},
+        blue:{id:'dungeon-artifact-blue',name:'Ледяное ядро',kind:'artifact',rarity:'Легендарный',description:'Получаемый урон снижен на 8%.',power:8,icon:'❄',color:'#79bce8'},
+        purple:{id:'dungeon-artifact-purple',name:'Око Бездны',kind:'artifact',rarity:'Мифический',description:'+20 к урону и +12% к здоровью.',power:20,icon:'◉',color:'#c09ae8'}
+      };
+      this.dungeonArtifactClaims=this.loadDungeonClaims();
+      const artifact=artifacts[this.dungeonTier];
+      if(!this.dungeonArtifactClaims.has(artifact.id)){
+        this.inventory.push(artifact);this.dungeonArtifactClaims.add(artifact.id);this.saveDungeonClaims();shownReward=artifact;
+      }else{
+        this.gold+=100+this.floor*5;
+        shownReward={...reward,name:'Повторная награда заменена золотом',description:'Уникальный артефакт этого подземелья уже получен. Начислено дополнительное золото.'};
+      }
+      this.dungeonComplete=true;
+    }
     if(this.secretTrialActive){
       const secretReward=rollLoot(this.floor+8);
       this.inventory.push(secretReward);
@@ -889,11 +933,15 @@ export default class TowerScene extends Phaser.Scene {
     this.add.text(480,250,'ЭТАЖ ОЧИЩЕН',{fontFamily:'monospace',fontSize:'24px',color:'#f4d18c',fontStyle:'bold'}).setOrigin(0.5).setDepth(60);
     this.add.text(480,280,'НАГРАДА ПОЛУЧЕНА',{fontFamily:'monospace',fontSize:'12px',color:'#a9b5c6'}).setOrigin(0.5).setDepth(60);
     // Persist only completed-floor checkpoints; mid-floor chest saves could replay the same floor and rewards.
-    this.saveRun();
-    this.emitHud(true,{reward});
+    if(!this.dungeonMode)this.saveRun();
+    this.emitHud(true,{reward:shownReward});
   }
 
   private nextFloor(){
+    if(this.dungeonMode){
+      if(!this.cleared||this.gameOver||this.dungeonComplete||this.dungeonRoom>=this.dungeonRooms)return;
+      this.dungeonRoom++;this.floor++;this.hp=Math.min(this.maxHp,this.hp+Math.ceil(this.maxHp*0.04));this.spawnFloor();return;
+    }
     if(!this.cleared||this.gameOver)return;
     this.floor++;this.hp=Math.min(this.maxHp,this.hp+Math.ceil(this.maxHp*0.08));this.spawnFloor();
   }
@@ -948,6 +996,9 @@ export default class TowerScene extends Phaser.Scene {
     this.spawnFloor();this.emitHud(true);
   }
 
+  private loadDungeonClaims():Set<string>{try{const raw=JSON.parse(window.localStorage.getItem('tod-dungeon-artifacts')||'[]');return new Set(Array.isArray(raw)?raw.filter((v):v is string=>typeof v==='string'):[]);}catch{return new Set();}}
+  private saveDungeonClaims(){try{window.localStorage.setItem('tod-dungeon-artifacts',JSON.stringify([...this.dungeonArtifactClaims]));}catch{/* Optional local persistence. */}}
+
   private loadMeta(){
     try{
       const raw=window.localStorage.getItem('tod-meta');
@@ -969,7 +1020,7 @@ export default class TowerScene extends Phaser.Scene {
 
   private emitHud(force=false,extra:Record<string,unknown>={}){
     const theme=this.floor?this.getTheme():{name:'ПРЕДДВЕРИЕ',sub:'Башня ждёт'};
-    const data:TowerHud={continueAvailable:this.loadRun()!==null,floor:this.floor,floorName:theme.name,floorSub:theme.sub,hp:this.hp,maxHp:this.maxHp,xp:this.xp,xpNext:this.xpNext,level:this.level,gold:this.gold,kills:this.kills,remaining:this.enemies.length,heroId:this.heroId,inventory:[...this.inventory],equipped:[...this.equipped],cleared:this.cleared,gameOver:this.gameOver,boss:this.bossFloor,abilityReady:this.time.now>=this.abilityReadyAt,souls:this.meta.souls,metaDamage:this.meta.damage,metaVitality:this.meta.vitality};
+    const data:TowerHud={continueAvailable:!this.dungeonMode&&this.loadRun()!==null,floor:this.floor,floorName:this.dungeonMode?'ПОДЗЕМЕЛЬЕ':theme.name,floorSub:this.dungeonMode?this.dungeonTier.toUpperCase()+' · КОМНАТА '+this.dungeonRoom+'/'+this.dungeonRooms:theme.sub,hp:this.hp,maxHp:this.maxHp,xp:this.xp,xpNext:this.xpNext,level:this.level,gold:this.gold,kills:this.kills,remaining:this.enemies.length,heroId:this.heroId,inventory:[...this.inventory],equipped:[...this.equipped],cleared:this.cleared,gameOver:this.gameOver,boss:this.bossFloor,abilityReady:this.time.now>=this.abilityReadyAt,souls:this.meta.souls,metaDamage:this.meta.damage,metaVitality:this.meta.vitality,dungeonMode:this.dungeonMode,dungeonRoom:this.dungeonRoom,dungeonRooms:this.dungeonRooms,dungeonTier:this.dungeonTier,dungeonComplete:this.dungeonComplete};
     this.game.events.emit('tower:hud',data);
     if(Object.keys(extra).length)this.game.events.emit('tower:reward',extra);
   }

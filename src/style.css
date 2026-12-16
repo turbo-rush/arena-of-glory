@@ -41,3 +41,9 @@
 .floor-actions{display:flex;justify-content:center;gap:9px;flex-wrap:wrap}
 .secondary-button{background:#202a38;border:1px solid #596575;color:#e5d4b8;padding:11px 14px;font:700 9px 'DM Mono',monospace;letter-spacing:.6px;cursor:pointer}
 @media(max-width:520px){.floor-breakdown{grid-template-columns:1fr;width:94%;gap:7px}.floor-hero,.floor-gear{min-height:70px;padding:7px}.floor-hero .hero-sprite{height:60px}.floor-actions{width:94%;margin:auto}.floor-actions button{flex:1;padding:9px 7px;font-size:8px}.battle-result{overflow:auto;padding:12px 0}}
+
+.dungeon-entry{width:100%;margin-bottom:10px;padding:12px 14px;text-align:left;background:#182331;border:1px solid #536a67;color:#b9e2c2;font:700 10px 'DM Mono',monospace;letter-spacing:1px;cursor:pointer}.dungeon-entry span{float:right;color:#829b91;font-size:8px}
+.dungeon-panel>p{font-size:11px;line-height:1.6;color:#aab5c2}.dungeon-tier-list{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:15px 0}
+.dungeon-tier{min-height:70px;text-align:left;padding:10px;background:#141d29;border:1px solid #3b4655;color:#e3dfd4;cursor:pointer}.dungeon-tier b,.dungeon-tier small{display:block}.dungeon-tier b{font:700 10px 'DM Mono',monospace;letter-spacing:1px}.dungeon-tier small{font-size:8px;color:#a4afbd;margin-top:6px;line-height:1.4}
+.dungeon-tier.green b{color:#86c98b}.dungeon-tier.yellow b{color:#e6d16c}.dungeon-tier.orange b{color:#e89b60}.dungeon-tier.red b{color:#e17b7b}.dungeon-tier.blue b{color:#79bce8}.dungeon-tier.purple b{color:#c09ae8}
+.dungeon-tier.selected{border-color:#d6bd8b;background:#202b39;box-shadow:inset 0 0 0 1px #8f7955}.dungeon-start{width:100%;margin:5px 0}.dungeon-note{display:block;color:#81909f;font-size:8px;line-height:1.5;margin-top:10px}
