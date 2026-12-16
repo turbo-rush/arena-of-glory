@@ -106,6 +106,17 @@ export function rollLoot(floor: number, minimumRarity?: Rarity): LootItem {
   return { ...picked, id: picked.id + '-' + Date.now() + '-' + Math.floor(Math.random()*9999) };
 }
 
+const BOSS_RELICS: Record<string, LootItem> = {
+  'bone-king': { id:'bone-crown', name:'Корона костяного владыки', kind:'artifact', rarity:'Легендарный', description:'+34 к максимальному здоровью и восстанавливает 8 здоровья после победы над боссом.', power:34, icon:'♛', color:'#e0c58c' },
+  'soul-eater': { id:'soul-phylactery', name:'Филактерий пожирателя', kind:'artifact', rarity:'Легендарный', description:'+12% к шансу критического удара и +8 к урону.', power:12, icon:'✦', color:'#b68be8' },
+  'abyss-king': { id:'abyss-sigil', name:'Печать короля Бездны', kind:'artifact', rarity:'Мифический', description:'+18 к урону и +18% к максимальному здоровью.', power:18, icon:'◉', color:'#ed718e' }
+};
+
+export function rollBossLoot(bossId: string): LootItem {
+  const relic = BOSS_RELICS[bossId] ?? BOSS_RELICS['bone-king'];
+  return { ...relic, id: relic.id + '-' + Date.now() + '-' + Math.floor(Math.random()*9999) };
+}
+
 export function floorTheme(floor: number) {
   const themes = [
     { name:'ЗАБЫТЫЕ КАТАКОМБЫ', sub:'Там, где кости помнят имена', color:'#9c8c78' },

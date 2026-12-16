@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { HERO_CLASSES, BOSSES, monsterForFloor, bossForFloor, rollLoot, type HeroId, type HeroClass, type MonsterDef, type LootItem } from './towerContent';
+import { HERO_CLASSES, BOSSES, monsterForFloor, bossForFloor, rollLoot, rollBossLoot, type HeroId, type HeroClass, type MonsterDef, type LootItem } from './towerContent';
 
 interface EnemyState {
   sprite: Phaser.Physics.Arcade.Sprite;
@@ -679,7 +679,10 @@ export default class TowerScene extends Phaser.Scene {
     if(item.kind==='weapon')this.damageBonus+=item.power;
     if(item.kind==='armor'){this.maxHp+=item.power;this.hp=Math.min(this.maxHp,this.hp+item.power);}
     if(item.kind==='artifact'){
-      if(item.id.startsWith('iron-heart')){this.maxHp+=item.power;this.hp=Math.min(this.maxHp,this.hp+item.power);}
+      if(item.id.startsWith('bone-crown')){this.maxHp+=item.power;this.hp=Math.min(this.maxHp,this.hp+item.power);}
+      else if(item.id.startsWith('soul-phylactery')){this.critBonus+=item.power/100;this.damageBonus+=8;}
+      else if(item.id.startsWith('abyss-sigil')){this.damageBonus+=item.power;this.maxHp=Math.round(this.maxHp*1.18);this.hp=Math.min(this.maxHp,this.hp+18);}
+      else if(item.id.startsWith('iron-heart')){this.maxHp+=item.power;this.hp=Math.min(this.maxHp,this.hp+item.power);}
       else if(item.id.startsWith('hunter-mark')){this.critBonus+=item.power/100;}
       else if(item.id.startsWith('abyss-heart')){this.damageBonus+=Math.round(item.power*0.7);this.maxHp=Math.max(40,this.maxHp-15);this.hp=Math.min(this.hp,this.maxHp);}
       else if(item.id.startsWith('dragon-blood')){this.damageBonus+=Math.round(item.power*0.8);}
@@ -729,6 +732,10 @@ export default class TowerScene extends Phaser.Scene {
     // Boss floors guarantee at least a rare reward, so milestone victories feel meaningful.
     const reward=rollLoot(this.floor,this.bossFloor?'Редкий':undefined);
     this.inventory.push(reward);
+    if(this.bossFloor){
+      const bossRelic=rollBossLoot(bossForFloor(this.floor).id);
+      this.inventory.push(bossRelic);
+    }
     if(this.secretTrialActive){
       const secretReward=rollLoot(this.floor+8);
       this.inventory.push(secretReward);
