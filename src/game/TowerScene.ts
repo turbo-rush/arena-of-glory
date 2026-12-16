@@ -962,7 +962,7 @@ export default class TowerScene extends Phaser.Scene {
   private nextFloor(){
     if(this.dungeonMode){
       if(!this.cleared||this.gameOver||this.dungeonComplete||this.dungeonRoom>=this.dungeonRooms)return;
-      this.dungeonRoom++;this.floor++;this.hp=Math.min(this.maxHp,this.hp+Math.ceil(this.maxHp*0.04));this.spawnFloor();this.saveDungeonCheckpoint();return;
+      this.dungeonRoom++;this.floor++;this.hp=Math.min(this.maxHp,this.hp+Math.ceil(this.maxHp*0.04));this.spawnFloor();return;
     }
     if(!this.cleared||this.gameOver)return;
     this.floor++;this.hp=Math.min(this.maxHp,this.hp+Math.ceil(this.maxHp*0.08));this.spawnFloor();
