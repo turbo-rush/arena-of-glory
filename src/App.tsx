@@ -73,7 +73,7 @@ function App() {
           setTelegramUser(data.user as TelegramUser);setTelegramStatus('connected');
           if(!window.localStorage.getItem('tod-profile-name'))setProfileName(data.user.first_name||'Путник');
         }else if(data.reason==='telegram_bot_token_not_configured')setTelegramStatus('setup-required');
-        else {setTelegramError(typeof data.reason==='string'?data.reason:`http_${response.status}`);setTelegramStatus('error');}
+        else {const detail=typeof data.reason==='string'?data.reason:`http_${response.status}`;setTelegramError(data.bot_username?`${detail} (@${data.bot_username})`:detail);setTelegramStatus('error');}
       }).catch(error=>{if(!cancelled){setTelegramError(error instanceof Error?error.message:'network_or_invalid_response');setTelegramStatus('error');}});
     return ()=>{cancelled=true;};
   },[]);
