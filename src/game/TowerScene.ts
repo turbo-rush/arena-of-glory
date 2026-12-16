@@ -297,7 +297,12 @@ export default class TowerScene extends Phaser.Scene {
   }
 
   startRun(id: HeroId,preserveSavedRun=false) {
-    if(!preserveSavedRun){try { window.localStorage.removeItem('tod-run'); } catch { /* Storage may be unavailable. */ }}
+    if(!preserveSavedRun){
+      try { window.localStorage.removeItem('tod-run'); } catch { /* Storage may be unavailable. */ }
+      // Clear the previous cloud checkpoint immediately; otherwise it can resurrect
+      // if the player closes the app before clearing the first floor of this run.
+      queueCloudSave();
+    }
     this.heroId=id;
     this.heroDef=HERO_CLASSES.find(h=>h.id===id) ?? HERO_CLASSES[1];
     this.meta=this.loadMeta();this.deathRewarded=false;
