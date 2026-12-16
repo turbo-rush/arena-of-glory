@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type Phaser from 'phaser';
 import type { TowerHud } from './game/TowerScene';
-import { loadCloudSave, queueCloudSave, subscribeCloudSaveStatus, type CloudSaveStatus } from './game/cloudSave';
+import { loadCloudSave, queueCloudSave, subscribeCloudSaveStatus, isLocalCloudSaveNewer, type CloudSaveStatus } from './game/cloudSave';
 import { HERO_CLASSES, MONSTERS, BOSSES, type HeroClass, type HeroId, type LootItem } from './game/towerContent';
 
 const initialHud: TowerHud = {
@@ -83,10 +83,12 @@ function App() {
             }
             const profile=remote.profile;
             if(!profile)return;
-            if(!window.localStorage.getItem('tod-selected-hero')&&typeof profile.selectedHero==='string'&&HERO_CLASSES.some(item=>item.id===profile.selectedHero)){
+            const preferLocal=isLocalCloudSaveNewer(remote.updated_at);
+            if(preferLocal)queueCloudSave();
+            if((!preferLocal||!window.localStorage.getItem('tod-selected-hero'))&&typeof profile.selectedHero==='string'&&HERO_CLASSES.some(item=>item.id===profile.selectedHero)){
               window.localStorage.setItem('tod-selected-hero',profile.selectedHero);setSelectedHero(profile.selectedHero as HeroId);
             }
-            if((!window.localStorage.getItem('tod-profile-name')||window.localStorage.getItem('tod-profile-name')==='Путник')&&typeof profile.profileName==='string'){
+            if((!preferLocal||!window.localStorage.getItem('tod-profile-name')||window.localStorage.getItem('tod-profile-name')==='Путник')&&typeof profile.profileName==='string'){
               window.localStorage.setItem('tod-profile-name',profile.profileName);setProfileName(profile.profileName);
             }
             const localBest=Number(window.localStorage.getItem('tod-best')||0);
