@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type Phaser from 'phaser';
 import type { TowerHud } from './game/TowerScene';
+import { loadCloudSave, queueCloudSave } from './game/cloudSave';
 import { HERO_CLASSES, MONSTERS, BOSSES, type HeroClass, type HeroId, type LootItem } from './game/towerContent';
 
 const initialHud: TowerHud = {
@@ -72,6 +73,20 @@ function App() {
         if(response.ok&&data.authenticated&&data.user){
           setTelegramUser(data.user as TelegramUser);setTelegramStatus('connected');
           if(!window.localStorage.getItem('tod-profile-name'))setProfileName(data.user.first_name||'Путник');
+          void loadCloudSave().then(remote=>{
+            const profile=remote?.profile;
+            if(!profile)return;
+            if(!window.localStorage.getItem('tod-selected-hero')&&typeof profile.selectedHero==='string'&&HERO_CLASSES.some(item=>item.id===profile.selectedHero)){
+              window.localStorage.setItem('tod-selected-hero',profile.selectedHero);setSelectedHero(profile.selectedHero as HeroId);
+            }
+            if((!window.localStorage.getItem('tod-profile-name')||window.localStorage.getItem('tod-profile-name')==='Путник')&&typeof profile.profileName==='string'){
+              window.localStorage.setItem('tod-profile-name',profile.profileName);setProfileName(profile.profileName);
+            }
+            const localBest=Number(window.localStorage.getItem('tod-best')||0);
+            if(typeof profile.bestFloor==='number'&&profile.bestFloor>localBest){
+              window.localStorage.setItem('tod-best',String(profile.bestFloor));setBestFloor(profile.bestFloor);
+            }
+          }).catch(()=>{});
         }else if(data.reason==='telegram_bot_token_not_configured')setTelegramStatus('setup-required');
         else {const detail=typeof data.reason==='string'?data.reason:`http_${response.status}`;setTelegramError(data.bot_username?`${detail} (@${data.bot_username})`:detail);setTelegramStatus('error');}
       }).catch(error=>{if(!cancelled){setTelegramError(error instanceof Error?error.message:'network_or_invalid_response');setTelegramStatus('error');}});
@@ -82,7 +97,7 @@ function App() {
     if(screen!=='game'||!mountRef.current)return;
     let disposed=false;
     let game:Phaser.Game|null=null;
-    const onHud=(next:TowerHud)=>{setHud(next);if(next.cleared){const best=Number(window.localStorage.getItem('tod-best')||0);if(next.floor>best){window.localStorage.setItem('tod-best',String(next.floor));setBestFloor(next.floor);}}};
+    const onHud=(next:TowerHud)=>{setHud(next);if(next.cleared){const best=Number(window.localStorage.getItem('tod-best')||0);if(next.floor>best){window.localStorage.setItem('tod-best',String(next.floor));setBestFloor(next.floor);queueCloudSave();}}};
     const onReward=(payload:{reward?:LootItem})=>{if(payload.reward)setReward(payload.reward);};
     void Promise.all([import('phaser'),import('./game/TowerScene')]).then(([phaserModule,sceneModule])=>{
       if(disposed||!mountRef.current)return;
@@ -138,7 +153,7 @@ function App() {
         <div className="profile-avatar-stage">{telegramUser?.photo_url?<img className="telegram-avatar" src={telegramUser.photo_url} alt="Аватар Telegram"/>:<HeroSprite hero={hero} className="profile-home-sprite"/>}<span className="profile-level">LVL {hud.level}</span></div>
         <div className="profile-main-info"><span className="eyebrow">ПЕРСОНАЖ ИГРОКА</span><label className="profile-field">ИМЯ ПУТНИКА<input value={profileName} maxLength={20} onChange={event=>setProfileName(event.target.value)} placeholder={telegramUser?.first_name||'Путник'}/></label><h2>{hero.name}</h2><p>{hero.title} · {hero.role}</p><div className="profile-quick-stats"><div><b>{bestFloor||'—'}</b><small>РЕКОРД ЭТАЖА</small></div><div><b>{hud.level}</b><small>УРОВЕНЬ</small></div><div><b>{hud.souls}</b><small>ДУШИ</small></div></div></div>
       </div>
-      <div className="profile-class-picker"><div className="profile-section-head"><div><span className="eyebrow">КОЛЛЕКЦИЯ ГЕРОЕВ</span><h2>ВЫБЕРИ СВОЕГО БОЙЦА</h2></div><span>6 КЛАССОВ</span></div><div className="profile-class-grid">{HERO_CLASSES.map(item=><button key={item.id} className={'profile-class-card '+(selectedHero===item.id?'selected':'')} onClick={()=>{setSelectedHero(item.id);window.localStorage.setItem('tod-selected-hero',item.id);}} style={{'--hero-color':item.color} as React.CSSProperties}><HeroSprite hero={item}/><span><b>{item.name}</b><small>{item.role}</small></span><i>{selectedHero===item.id?'✓':'+'}</i></button>)}</div></div>
+      <div className="profile-class-picker"><div className="profile-section-head"><div><span className="eyebrow">КОЛЛЕКЦИЯ ГЕРОЕВ</span><h2>ВЫБЕРИ СВОЕГО БОЙЦА</h2></div><span>6 КЛАССОВ</span></div><div className="profile-class-grid">{HERO_CLASSES.map(item=><button key={item.id} className={'profile-class-card '+(selectedHero===item.id?'selected':'')} onClick={()=>{setSelectedHero(item.id);window.localStorage.setItem('tod-selected-hero',item.id);queueCloudSave();}} style={{'--hero-color':item.color} as React.CSSProperties}><HeroSprite hero={item}/><span><b>{item.name}</b><small>{item.role}</small></span><i>{selectedHero===item.id?'✓':'+'}</i></button>)}</div></div>
       <div className="profile-home-footer"><div><b>{telegramUser?`Привет, ${telegramUser.first_name}!`:'ПРОФИЛЬ ИГРОКА'}</b><small>{telegramStatus==='connected'?'Аккаунт Telegram подтверждён сервером.':telegramStatus==='setup-required'?'Добавьте BOT_TOKEN в Vercel, чтобы включить проверку аккаунта.':telegramStatus==='error'?`Ошибка проверки: ${telegramError||'unknown_error'}.`:'Локальный профиль сохранён на этом устройстве.'}</small></div><button className="primary-button" onClick={()=>setScreen('mode')}>ПЕРЕЙТИ К ВЫБОРУ РЕЖИМА <span>↗</span></button></div>
     </section><footer className="footer-line"><span>© TOWER OF DOOM</span><span>ТВОЯ ИСТОРИЯ · ТВОЙ ВЫБОР</span><span>SEASON I</span></footer>
   </main>;
