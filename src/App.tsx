@@ -31,13 +31,22 @@ function HeroSprite({hero,className=''}:{hero:HeroClass;className?:string}) {
   </svg>;
 }
 
+type AppScreen = 'profile' | 'mode' | 'game';
+interface TelegramUser { id:number; first_name:string; last_name?:string; username?:string; photo_url?:string; language_code?:string; is_premium?:boolean; }
+
+declare global { interface Window { Telegram?: { WebApp?: { initData:string; ready:()=>void; expand:()=>void; platform?:string; version?:string; } } } }
+
 function App() {
   const mountRef=useRef<HTMLDivElement>(null);
   const gameRef=useRef<Phaser.Game|null>(null);
   const [hud,setHud]=useState<TowerHud>(initialHud);
   const [selectedHero,setSelectedHero]=useState<HeroId>('knight');
   const [started,setStarted]=useState(false);
-  const [showClasses,setShowClasses]=useState(true);
+  const [showClasses,setShowClasses]=useState(false);
+  const [screen,setScreen]=useState<AppScreen>('profile');
+  const [gameMode,setGameMode]=useState<'tower'|'dungeon'>('tower');
+  const [telegramUser,setTelegramUser]=useState<TelegramUser|null>(null);
+  const [telegramStatus,setTelegramStatus]=useState<'checking'|'connected'|'outside'|'setup-required'|'error'>('checking');
   const [reward,setReward]=useState<LootItem|null>(null);
   const [joystick,setJoystick]=useState({x:0,y:0});
   const [menu,setMenu]=useState<'none'|'inventory'|'bestiary'|'leaderboard'|'forge'|'dungeons'|'profile'>('none');
@@ -50,7 +59,26 @@ function App() {
   useEffect(()=>{window.localStorage.setItem('tod-profile-name',profileName.trim().slice(0,20)||'Путник');},[profileName]);
 
   useEffect(()=>{
-    if(!mountRef.current)return;
+    const webApp=window.Telegram?.WebApp;
+    if(!webApp){setTelegramStatus('outside');return;}
+    webApp.ready();webApp.expand();
+    if(!webApp.initData){setTelegramStatus('error');return;}
+    let cancelled=false;
+    fetch('/api/telegram-auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:webApp.initData})})
+      .then(async response=>({response,data:await response.json()}))
+      .then(({response,data})=>{
+        if(cancelled)return;
+        if(response.ok&&data.authenticated&&data.user){
+          setTelegramUser(data.user as TelegramUser);setTelegramStatus('connected');
+          if(!window.localStorage.getItem('tod-profile-name'))setProfileName(data.user.first_name||'Путник');
+        }else if(data.reason==='telegram_bot_token_not_configured')setTelegramStatus('setup-required');
+        else setTelegramStatus('error');
+      }).catch(()=>{if(!cancelled)setTelegramStatus('error');});
+    return ()=>{cancelled=true;};
+  },[]);
+
+  useEffect(()=>{
+    if(screen!=='game'||!mountRef.current)return;
     let disposed=false;
     let game:Phaser.Game|null=null;
     const onHud=(next:TowerHud)=>{setHud(next);if(next.cleared){const best=Number(window.localStorage.getItem('tod-best')||0);if(next.floor>best){window.localStorage.setItem('tod-best',String(next.floor));setBestFloor(next.floor);}}};
@@ -71,8 +99,8 @@ function App() {
       game.events.on('tower:reward',onReward);
       setGameReady(true);
     }).catch(()=>{if(!disposed)setGameLoadError(true);});
-    return ()=>{disposed=true;if(game){game.events.off('tower:hud',onHud);game.events.off('tower:reward',onReward);game.destroy(true);}gameRef.current=null;};
-  },[]);
+    return ()=>{disposed=true;if(game){game.events.off('tower:hud',onHud);game.events.off('tower:reward',onReward);game.destroy(true);}gameRef.current=null;setGameReady(false);};
+  },[screen]);
 
   const emit=(event:string,payload?:unknown)=>gameRef.current?.events.emit(event,payload);
   const startRun=()=>{if(!gameReady)return;setStarted(true);setShowClasses(false);setReward(null);emit('tower:start',selectedHero);};
@@ -80,7 +108,7 @@ function App() {
   const chooseHero=(id:HeroId)=>{setSelectedHero(id);};
   const hpPercent=Math.max(0,hud.hp/hud.maxHp*100);
   const xpPercent=Math.max(0,hud.xp/hud.xpNext*100);
-  const hero=HERO_CLASSES.find(h=>h.id===hud.heroId)??HERO_CLASSES[1];
+  const hero=HERO_CLASSES.find(h=>h.id===(started?hud.heroId:selectedHero))??HERO_CLASSES[1];
   const equippedItems=hud.inventory.filter(item=>hud.equipped.includes(item.id));
   const moveStart=(event:React.PointerEvent<HTMLDivElement>)=>{
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -98,12 +126,32 @@ function App() {
     if(item.kind==='potion'){emit('tower:potion');return;}
     emit('tower:equip',item.id);setReward(null);
   };
+  const enterGame=(mode:'tower'|'dungeon')=>{setGameMode(mode);setStarted(false);setMenu('none');setReward(null);setGameReady(false);setScreen('game');};
+  const telegramLabel=telegramStatus==='connected'?'TELEGRAM ПОДКЛЮЧЁН':telegramStatus==='setup-required'?'НУЖЕН BOT_TOKEN':telegramStatus==='outside'?'ОТКРОЙ В TELEGRAM':telegramStatus==='checking'?'ПРОВЕРКА TELEGRAM':'ОШИБКА АВТОРИЗАЦИИ';
+
+  if(screen==='profile')return <main className="app-shell entry-shell">
+    <header className="topbar"><div className="brand-lockup"><div className="brand-mark">T</div><div><div className="brand-name">TOWER <span>OF DOOM</span></div><div className="brand-kicker">ТВОЯ ЛЕГЕНДА НАЧИНАЕТСЯ ЗДЕСЬ</div></div></div><div className={'telegram-pill '+(telegramStatus==='connected'?'connected':'')}>{telegramStatus==='connected'?'●':'○'} {telegramLabel}</div></header>
+    <section className="profile-home">
+      <div className="profile-home-heading"><span className="eyebrow">ЛИЧНОЕ ДЕЛО · СЕЗОН I</span><h1>ТВОЙ ПУТЬ<br/><em>НАЧИНАЕТСЯ ЗДЕСЬ</em></h1><p>Выбери героя, сохрани своё имя и отправляйся навстречу испытаниям.</p></div>
+      <div className="profile-main-card">
+        <div className="profile-avatar-stage">{telegramUser?.photo_url?<img className="telegram-avatar" src={telegramUser.photo_url} alt="Аватар Telegram"/>:<HeroSprite hero={hero} className="profile-home-sprite"/>}<span className="profile-level">LVL {hud.level}</span></div>
+        <div className="profile-main-info"><span className="eyebrow">ПЕРСОНАЖ ИГРОКА</span><label className="profile-field">ИМЯ ПУТНИКА<input value={profileName} maxLength={20} onChange={event=>setProfileName(event.target.value)} placeholder={telegramUser?.first_name||'Путник'}/></label><h2>{hero.name}</h2><p>{hero.title} · {hero.role}</p><div className="profile-quick-stats"><div><b>{bestFloor||'—'}</b><small>РЕКОРД ЭТАЖА</small></div><div><b>{hud.level}</b><small>УРОВЕНЬ</small></div><div><b>{hud.souls}</b><small>ДУШИ</small></div></div></div>
+      </div>
+      <div className="profile-class-picker"><div className="profile-section-head"><div><span className="eyebrow">КОЛЛЕКЦИЯ ГЕРОЕВ</span><h2>ВЫБЕРИ СВОЕГО БОЙЦА</h2></div><span>6 КЛАССОВ</span></div><div className="profile-class-grid">{HERO_CLASSES.map(item=><button key={item.id} className={'profile-class-card '+(selectedHero===item.id?'selected':'')} onClick={()=>{setSelectedHero(item.id);window.localStorage.setItem('tod-selected-hero',item.id);}} style={{'--hero-color':item.color} as React.CSSProperties}><HeroSprite hero={item}/><span><b>{item.name}</b><small>{item.role}</small></span><i>{selectedHero===item.id?'✓':'+'}</i></button>)}</div></div>
+      <div className="profile-home-footer"><div><b>{telegramUser?`Привет, ${telegramUser.first_name}!`:'ПРОФИЛЬ ИГРОКА'}</b><small>{telegramStatus==='connected'?'Аккаунт Telegram подтверждён сервером.':telegramStatus==='setup-required'?'Добавьте BOT_TOKEN в Vercel, чтобы включить проверку аккаунта.':'Локальный профиль сохранён на этом устройстве.'}</small></div><button className="primary-button" onClick={()=>setScreen('mode')}>ПЕРЕЙТИ К ВЫБОРУ РЕЖИМА <span>↗</span></button></div>
+    </section><footer className="footer-line"><span>© TOWER OF DOOM</span><span>ТВОЯ ИСТОРИЯ · ТВОЙ ВЫБОР</span><span>SEASON I</span></footer>
+  </main>;
+
+  if(screen==='mode')return <main className="app-shell entry-shell">
+    <header className="topbar"><button className="home-chip" onClick={()=>setScreen('profile')}>← ПРОФИЛЬ</button><div className="brand-lockup"><div className="brand-mark">T</div><div><div className="brand-name">TOWER <span>OF DOOM</span></div><div className="brand-kicker">ВЫБЕРИ СВОЁ ИСПЫТАНИЕ</div></div></div><div className="telegram-pill">{telegramUser?`@${telegramUser.username||telegramUser.first_name}`:'ГОСТЕВОЙ РЕЖИМ'}</div></header>
+    <section className="mode-home"><span className="eyebrow">ПУТЬ ПЕРЕД ТОБОЙ</span><h1>КУДА ОТПРАВИМСЯ?</h1><p>Выбери испытание. Каждое путешествие начинается с первого шага.</p><div className="mode-hero-preview"><HeroSprite hero={hero}/><div><b>{profileName||'Путник'}</b><small>{hero.name} · УРОВЕНЬ {hud.level}</small></div></div><div className="mode-grid"><button className="mode-card tower-mode" onClick={()=>enterGame('tower')}><span className="mode-icon">♜</span><b>БАШНЯ</b><small>Бесконечное восхождение, этажи, боссы и добыча.</small><i>НАЧАТЬ ВОСХОЖДЕНИЕ ↗</i></button><button className="mode-card dungeon-mode" onClick={()=>enterGame('dungeon')}><span className="mode-icon">⚿</span><b>ПОДЗЕМЕЛЬЕ</b><small>Экспедиция из нескольких комнат и уникальный артефакт хранителя.</small><label onClick={event=>event.stopPropagation()}>УРОВЕНЬ: <select value={dungeonTier} onChange={event=>setDungeonTier(event.target.value as typeof dungeonTier)}><option value="green">ЗЕЛЁНОЕ</option><option value="yellow">ЖЁЛТОЕ</option><option value="orange">ОРАНЖЕВОЕ</option><option value="red">КРАСНОЕ</option><option value="blue">СИНЕЕ</option><option value="purple">ФИОЛЕТОВОЕ</option></select></label><i>НАЧАТЬ ЭКСПЕДИЦИЮ ↗</i></button></div></section><footer className="footer-line"><span>© TOWER OF DOOM</span><span>ВЫБЕРИ СВОЮ СУДЬБУ</span><span>SEASON I</span></footer>
+  </main>;
 
   return <main className="app-shell">
     <header className="topbar">
       <div className="brand-lockup"><div className="brand-mark">T</div><div><div className="brand-name">TOWER <span>OF DOOM</span></div><div className="brand-kicker">DESCEND INTO DARKNESS · CLIMB THROUGH BLOOD</div></div></div>
       <div className="top-status"><span className="status-dot"></span> СЕЗОН I <i></i><span>ПРОКЛЯТАЯ БАШНЯ</span></div>
-      <button className="profile-chip" onClick={()=>setMenu(menu==='profile'?'none':'profile')}><span className="profile-avatar">✦</span><span>{profileName.toUpperCase()}</span><b>LVL {hud.level}</b></button>
+      <button className="home-chip" onClick={()=>{setStarted(false);setScreen('profile');setMenu('none');}}>← ПРОФИЛЬ</button><button className="profile-chip" onClick={()=>setMenu(menu==='profile'?'none':'profile')}><span className="profile-avatar">✦</span><span>{profileName.toUpperCase()}</span><b>LVL {hud.level}</b></button>
     </header>
 
     <section className="hero-strip">
@@ -134,7 +182,7 @@ function App() {
       <section className="arena-column">
         <div className="arena-topline"><span><i className="live-dot"></i> {started?'ИСПЫТАНИЕ АКТИВНО':'АРЕНА ОЖИДАЕТ ГЕРОЯ'}</span><span>{hud.boss?'⚠ БОСС ЭТАЖА':(started?hud.remaining+' ПРОТИВНИКОВ':'ПЕРВЫЙ ЭТАЖ')}</span></div>
         <div className="arena-frame"><div ref={mountRef} className="game-mount"></div>
-          {!started&&<div className="arena-overlay"><div className="rune">✦</div><div className="overlay-kicker">THE TOWER REMEMBERS</div><h2>ПРИМИ СВОЮ СУДЬБУ</h2><p>Выбери героя и начни восхождение.<br/>Башня не прощает ошибок.</p><button className="primary-button" onClick={()=>setShowClasses(true)}>ВЫБРАТЬ ГЕРОЯ <span>↗</span></button></div>}
+          {!started&&<div className="arena-overlay"><div className="rune">✦</div><div className="overlay-kicker">THE TOWER REMEMBERS</div><h2>ПРИМИ СВОЮ СУДЬБУ</h2><p>Выбери героя и начни восхождение.<br/>Башня не прощает ошибок.</p><button className="primary-button" disabled={!gameReady} onClick={gameMode==='tower'?startRun:startDungeon}>{!gameReady?'ЗАГРУЗКА…':gameMode==='tower'?'НАЧАТЬ ВОСХОЖДЕНИЕ':'НАЧАТЬ ЭКСПЕДИЦИЮ'} <span>↗</span></button><button className="text-button" onClick={()=>setScreen('mode')}>← ВЫБРАТЬ ДРУГОЙ РЕЖИМ</button></div>}
           {hud.cleared&&<div className="battle-result"><div className="result-mark">✦</div><span>{hud.dungeonMode?'ЭКСПЕДИЦИЯ · '+hud.dungeonTier.toUpperCase()+' · КОМНАТА '+hud.dungeonRoom+'/'+hud.dungeonRooms:'ЭТАЖ '+hud.floor+' ЗАЧИЩЕН'}</span><h2>{hud.dungeonComplete?'ХРАНИТЕЛЬ ПОВЕРЖЕН':'ПЕРЕДЫШКА ПЕРЕД СЛЕДУЮЩИМ ИСПЫТАНИЕМ'}</h2><div className="floor-breakdown"><div className="floor-hero"><HeroSprite hero={hero}/><div><b>{hero.name}</b><small>{hero.title}</small><small>УРОВЕНЬ {hud.level} · HP {Math.ceil(hud.hp)}/{hud.maxHp}</small></div></div><div className="floor-gear"><b>ЭКИПИРОВКА</b>{equippedItems.length?equippedItems.map(item=><span key={item.id} style={{color:item.color}}>{item.icon} {item.name}</span>):<small>Пока ничего не надето</small>}</div></div><p>{hud.dungeonComplete?'Подземелье завершено. Уникальная награда добавлена в инвентарь, если она ещё не была получена.':'Мир остановлен. Изучи добычу и подготовь героя к следующей комнате.'}</p><div className="floor-actions"><button className="secondary-button" onClick={()=>setMenu('inventory')}>ПЕРСОНАЖ И ИНВЕНТАРЬ</button>{hud.dungeonComplete?<button className="primary-button" onClick={()=>{emit('dungeon:exit');setStarted(false);setReward(null);}}>ЗАВЕРШИТЬ ЭКСПЕДИЦИЮ <span>↗</span></button>:<button className="primary-button" onClick={()=>{setMenu('none');setReward(null);emit('tower:next-floor');}}>{hud.dungeonMode?'ОТКРЫТЬ ДВЕРЬ':'ПОДНЯТЬСЯ ВЫШЕ'} <span>↗</span></button>}</div></div>}
           {hud.gameOver&&<div className="battle-result defeat"><div className="result-mark">☠</div><span>ВОСХОЖДЕНИЕ ОКОНЧЕНО</span><h2>ТЫ ПАЛ</h2><p>Башня забрала ещё одну душу. Попробуй другую тактику.</p><button className="primary-button" onClick={()=>{emit('tower:restart');setReward(null);}}>ПОПРОБОВАТЬ СНОВА <span>↻</span></button></div>}
           {hud.boss&&!hud.cleared&&started&&<div className="boss-warning">⚠ ПРИСУТСТВУЕТ ХРАНИТЕЛЬ ЭТАЖА</div>}

@@ -80,3 +80,64 @@
 .telegram-status b{font:9px 'DM Mono',monospace;color:#c6a16c}
 .telegram-status span{float:right;font:8px 'DM Mono',monospace;color:#dc9a82}
 .telegram-status p{font-size:10px;line-height:1.5;color:#8e9baa;margin:8px 0 0}
+
+
+/* Profile-first flow and Telegram Mini App */
+.entry-shell{min-height:100vh}
+.telegram-pill{border:1px solid #435365;background:#172230;color:#aab8c7;padding:9px 13px;font:8px 'DM Mono',monospace;letter-spacing:.8px}
+.telegram-pill.connected{border-color:#557e65;color:#9bd2a7}
+.profile-home,.mode-home{width:min(980px,94%);margin:38px auto 50px}
+.profile-home-heading{text-align:center;margin:24px 0 25px}
+.profile-home-heading h1,.mode-home h1{font:800 clamp(30px,5vw,52px) 'Rajdhani',sans-serif;line-height:.95;letter-spacing:1px;color:#f0e2cb;margin:12px 0}
+.profile-home-heading h1 em{font-style:normal;color:#c9a36e}
+.profile-home-heading p,.mode-home>p{color:#99a7b6;font-size:13px}
+.profile-main-card{display:grid;grid-template-columns:220px 1fr;gap:25px;align-items:center;padding:22px;background:linear-gradient(120deg,#1c2938,#131c29);border:1px solid #526071;box-shadow:0 15px 50px #0005}
+.profile-avatar-stage{height:190px;display:flex;align-items:center;justify-content:center;position:relative;background:radial-gradient(ellipse,#66523b55,transparent 70%);border-right:1px solid #46515f}
+.profile-home-sprite{height:175px;width:auto;max-width:100%}
+.telegram-avatar{width:112px;height:112px;border-radius:50%;object-fit:cover;border:2px solid #c8a46f}
+.profile-level{position:absolute;bottom:3px;left:50%;transform:translateX(-50%);background:#101721;border:1px solid #8e714c;color:#e5c28a;padding:5px 12px;font:9px 'DM Mono',monospace}
+.profile-main-info h2{font:700 22px 'Rajdhani',sans-serif;color:#e6d6bc;margin:13px 0 2px}
+.profile-main-info>p{color:#9eabb8;font-size:11px;margin:0}
+.profile-quick-stats{display:flex;gap:9px;margin-top:16px}
+.profile-quick-stats>div{flex:1;background:#111b27;border:1px solid #344355;padding:9px}
+.profile-quick-stats b,.profile-quick-stats small{display:block}
+.profile-quick-stats b{font:700 20px 'Rajdhani',sans-serif;color:#e7c68e}
+.profile-quick-stats small{font:7px 'DM Mono',monospace;color:#93a1af;margin-top:3px}
+.profile-class-picker{margin-top:24px}
+.profile-section-head{display:flex;align-items:end;justify-content:space-between;margin-bottom:10px}
+.profile-section-head h2{font:700 19px 'Rajdhani',sans-serif;color:#e7d9c2;margin:5px 0 0}
+.profile-section-head>span{font:8px 'DM Mono',monospace;color:#a18a69}
+.profile-class-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.profile-class-card{display:flex;align-items:center;gap:10px;min-width:0;min-height:76px;padding:8px 10px;text-align:left;background:#141e2b;border:1px solid #364454;color:#e5d7c0;cursor:pointer}
+.profile-class-card.selected{border-color:#c49b67;background:#222d3b;box-shadow:inset 0 0 0 1px #80694a}
+.profile-class-card .hero-sprite{height:57px;width:40px;flex:none}
+.profile-class-card span{min-width:0;flex:1}
+.profile-class-card b,.profile-class-card small{display:block}
+.profile-class-card b{font:700 13px 'Rajdhani',sans-serif}
+.profile-class-card small{font:7px 'DM Mono',monospace;color:#9aa8b5;margin-top:3px}
+.profile-class-card i{font-style:normal;color:var(--hero-color);font-size:17px}
+.profile-home-footer{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-top:18px;padding:16px 18px;background:#1a2532;border:1px solid #435365}
+.profile-home-footer b,.profile-home-footer small{display:block}
+.profile-home-footer b{font:10px 'DM Mono',monospace;color:#e5c18b}
+.profile-home-footer small{font-size:9px;color:#8f9eae;margin-top:5px;max-width:420px}
+.profile-home-footer .primary-button{white-space:nowrap}
+.mode-home{text-align:center;padding-top:35px}
+.mode-hero-preview{display:flex;align-items:center;justify-content:center;gap:14px;margin:20px auto 25px}
+.mode-hero-preview .hero-sprite{height:70px}
+.mode-hero-preview b,.mode-hero-preview small{display:block;text-align:left}
+.mode-hero-preview b{font:700 16px 'Rajdhani',sans-serif;color:#e8d8bd}
+.mode-hero-preview small{font:8px 'DM Mono',monospace;color:#9aa8b5;margin-top:4px}
+.mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:760px;margin:0 auto}
+.mode-card{display:flex;flex-direction:column;align-items:flex-start;text-align:left;min-height:255px;padding:24px;background:#172331;border:1px solid #455467;color:#e8dac2;cursor:pointer;transition:transform .15s,border-color .15s}
+.mode-card:hover{transform:translateY(-3px);border-color:#c5a06c}
+.mode-card.tower-mode{background:linear-gradient(145deg,#29303b,#141e2b)}
+.mode-card.dungeon-mode{background:linear-gradient(145deg,#263a3a,#141e2b)}
+.mode-icon{font-size:35px;color:#d1ae79}
+.mode-card>b{font:800 26px 'Rajdhani',sans-serif;letter-spacing:1px;margin:15px 0 5px}
+.mode-card>small{font-size:11px;line-height:1.55;color:#a5b0bc;min-height:36px}
+.mode-card>i{font:8px 'DM Mono',monospace;color:#d9b77f;font-style:normal;margin-top:auto;padding-top:18px}
+.mode-card>label{font:8px 'DM Mono',monospace;color:#a9b5c1;margin-top:14px}
+.mode-card select{background:#101a26;border:1px solid #536474;color:#e5d5ba;padding:6px;margin-left:5px;font:8px 'DM Mono',monospace}
+.home-chip{background:#1b2633;border:1px solid #536273;color:#d8c6a9;padding:9px 12px;font:8px 'DM Mono',monospace;cursor:pointer}
+.arena-overlay .text-button{display:block;margin:10px auto 0}
+@media(max-width:720px){.profile-home,.mode-home{margin:18px auto 32px}.profile-main-card{grid-template-columns:1fr;gap:12px;padding:15px}.profile-avatar-stage{height:145px;border-right:0;border-bottom:1px solid #46515f}.profile-home-sprite{height:132px}.profile-main-info h2{text-align:center}.profile-main-info>p{text-align:center}.profile-main-info>.eyebrow{display:block;text-align:center}.profile-quick-stats{gap:5px}.profile-class-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.profile-home-footer{align-items:stretch;flex-direction:column}.profile-home-footer .primary-button{width:100%}.mode-grid{grid-template-columns:1fr}.mode-card{min-height:205px}.profile-home-heading{margin-top:14px}.telegram-pill{font-size:7px;padding:7px}}
