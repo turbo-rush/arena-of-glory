@@ -4,7 +4,7 @@ const runtimeProcess=(globalThis as typeof globalThis & {process?:{env?:Record<s
 
 export default async function handler(req:RequestLike,res:ResponseLike) {
   if(req.method!=='POST')return res.status(405).json({authenticated:false,reason:'method_not_allowed'});
-  const botToken=runtimeProcess?.env?.BOT_TOKEN;
+  const botToken=runtimeProcess?.env?.BOT_TOKEN?.trim();
   if(!botToken)return res.status(503).json({authenticated:false,reason:'telegram_bot_token_not_configured'});
   const initData=req.body?.initData;
   if(typeof initData!=='string'||initData.length===0||initData.length>8192)return res.status(400).json({authenticated:false,reason:'invalid_init_data'});
@@ -23,7 +23,14 @@ export default async function handler(req:RequestLike,res:ResponseLike) {
     const digest=new Uint8Array(await crypto.subtle.sign('HMAC',signingKey,encoder.encode(checkString)));
     const calculated=[...digest].map(value=>value.toString(16).padStart(2,'0')).join('');
     let mismatch=0;for(let i=0;i<64;i++)mismatch|=calculated.charCodeAt(i)^receivedHash.toLowerCase().charCodeAt(i);
-    if(mismatch!==0)return res.status(401).json({authenticated:false,reason:'invalid_signature'});
+    if(mismatch!==0){
+      try {
+        const botCheck=await fetch(`https://api.telegram.org/bot${botToken}/getMe`);
+        const botData=await botCheck.json() as {ok?:boolean;result?:{username?:string}};
+        if(!botCheck.ok||!botData.ok)return res.status(401).json({authenticated:false,reason:'bot_token_rejected_by_telegram'});
+        return res.status(401).json({authenticated:false,reason:'invalid_signature_token_valid',bot_username:botData.result?.username||null});
+      } catch { return res.status(401).json({authenticated:false,reason:'invalid_signature_token_check_unavailable'}); }
+    }
     const rawUser=params.get('user');
     if(!rawUser)return res.status(401).json({authenticated:false,reason:'telegram_user_missing'});
     const user=JSON.parse(rawUser) as Record<string,unknown>;
