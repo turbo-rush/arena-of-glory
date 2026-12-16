@@ -50,6 +50,27 @@ interface SecretGate {
   opened: boolean;
 }
 
+interface SavedRun {
+  version: 1;
+  heroId: HeroId;
+  floor: number;
+  hp: number;
+  maxHp: number;
+  xp: number;
+  xpNext: number;
+  level: number;
+  gold: number;
+  kills: number;
+  damageBonus: number;
+  hpBonus: number;
+  critBonus: number;
+  attackCount: number;
+  lastVowReady: boolean;
+  inventory: LootItem[];
+  equipped: string[];
+  setBonusTiers: Record<string,number>;
+}
+
 export interface TowerHud {
   floor: number;
   floorName: string;
@@ -72,6 +93,7 @@ export interface TowerHud {
   souls: number;
   metaDamage: number;
   metaVitality: number;
+  continueAvailable: boolean;
 }
 
 export default class TowerScene extends Phaser.Scene {
@@ -127,6 +149,7 @@ export default class TowerScene extends Phaser.Scene {
     this.cursors = this.input.keyboard!.createCursorKeys();
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,SPACE,SHIFT,ONE,TWO,THREE') as Record<string, Phaser.Input.Keyboard.Key>;
     this.game.events.on('tower:start', this.handleStart, this);
+    this.game.events.on('tower:continue', this.continueRun, this);
     this.game.events.on('tower:move', this.handleMove, this);
     this.game.events.on('tower:attack', this.performAttack, this);
     this.game.events.on('tower:ability', this.useAbility, this);
@@ -243,6 +266,7 @@ export default class TowerScene extends Phaser.Scene {
   }
 
   startRun(id: HeroId) {
+    try { window.localStorage.removeItem('tod-run'); } catch { /* Storage may be unavailable. */ }
     this.heroId=id;
     this.heroDef=HERO_CLASSES.find(h=>h.id===id) ?? HERO_CLASSES[1];
     this.meta=this.loadMeta();this.deathRewarded=false;
@@ -358,7 +382,8 @@ export default class TowerScene extends Phaser.Scene {
       this.hp=Math.min(this.maxHp,this.hp+Math.ceil(this.maxHp*0.1));
       const burst=this.add.circle(cache.x,cache.y,10,0xffd77d,0.8).setDepth(30);
       this.tweens.add({targets:burst,scale:4,alpha:0,duration:360,onComplete:()=>burst.destroy()});
-      this.emitHud(true,{reward});
+      this.saveRun();
+    this.emitHud(true,{reward});
       this.game.events.emit('tower:cache-opened',{gold:bonusGold});
     }
     for(const trap of this.traps){
@@ -691,6 +716,7 @@ export default class TowerScene extends Phaser.Scene {
     }
     if(item.id.startsWith('last-vow'))this.lastVowReady=true;
     if(item.setId)this.applySetBonuses(item.setId);
+    if(this.cleared)this.saveRun();
     this.emitHud(true);
   }
 
@@ -734,7 +760,7 @@ export default class TowerScene extends Phaser.Scene {
       this.tweens.add({targets:vow,y:vow.y-28,alpha:0,duration:1100,onComplete:()=>vow.destroy()});
     } else this.hp=Math.max(0,this.hp-amount);
     this.player.setTint(0xff7777);this.time.delayedCall(130,()=>{if(this.player?.active)this.player.clearTint();});
-    if(this.hp<=0){this.gameOver=true;this.moveVector={x:0,y:0};(this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0,0);if(!this.deathRewarded){this.deathRewarded=true;this.meta.souls+=Math.max(5,this.floor*3+this.kills);this.saveMeta();}}
+    if(this.hp<=0){this.gameOver=true;this.moveVector={x:0,y:0};(this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0,0);try{window.localStorage.removeItem('tod-run');}catch{/* Storage may be unavailable. */}if(!this.deathRewarded){this.deathRewarded=true;this.meta.souls+=Math.max(5,this.floor*3+this.kills);this.saveMeta();}}
     this.emitHud(true);
   }
 
@@ -790,6 +816,51 @@ export default class TowerScene extends Phaser.Scene {
 
   private restartRun(){this.startRun(this.heroId);}
 
+  private loadRun():SavedRun|null{
+    try{
+      const raw=window.localStorage.getItem('tod-run');
+      if(!raw)return null;
+      const value=JSON.parse(raw) as Partial<SavedRun>;
+      const validHero=HERO_CLASSES.some(hero=>hero.id===value.heroId);
+      const numeric=['floor','hp','maxHp','xp','xpNext','level','gold','kills','damageBonus','hpBonus','critBonus','attackCount'] as const;
+      if(value.version!==1||!validHero||numeric.some(key=>typeof value[key]!=='number'||!Number.isFinite(value[key])||(value[key] as number)<0))return null;
+      if(!Array.isArray(value.inventory)||!value.inventory.every(item=>item&&typeof item.id==='string'&&typeof item.name==='string'&&typeof item.power==='number'))return null;
+      if(!Array.isArray(value.equipped)||!value.equipped.every(id=>typeof id==='string'))return null;
+      if(typeof value.lastVowReady!=='boolean'||!value.setBonusTiers||typeof value.setBonusTiers!=='object')return null;
+      if((value.floor??0)<1||(value.maxHp??0)<1||(value.xpNext??0)<1)return null;
+      return value as SavedRun;
+    }catch{return null;}
+  }
+
+  private saveRun(){
+    if(!this.heroDef||this.gameOver)return;
+    const save:SavedRun={
+      version:1,heroId:this.heroId,floor:this.cleared?this.floor+1:this.floor,
+      hp:this.hp,maxHp:this.maxHp,xp:this.xp,xpNext:this.xpNext,level:this.level,
+      gold:this.gold,kills:this.kills,damageBonus:this.damageBonus,hpBonus:this.hpBonus,
+      critBonus:this.critBonus,attackCount:this.attackCount,lastVowReady:this.lastVowReady,
+      inventory:this.inventory,equipped:this.equipped,setBonusTiers:this.setBonusTiers
+    };
+    try{window.localStorage.setItem('tod-run',JSON.stringify(save));}catch{/* Keep the run playable if storage is full or blocked. */}
+  }
+
+  private continueRun(){
+    const saved=this.loadRun();
+    if(!saved){this.emitHud(true);return;}
+    this.heroId=saved.heroId;
+    this.heroDef=HERO_CLASSES.find(hero=>hero.id===saved.heroId)??HERO_CLASSES[1];
+    this.meta=this.loadMeta();
+    this.floor=saved.floor;this.hp=Math.min(saved.hp,saved.maxHp);this.maxHp=saved.maxHp;
+    this.xp=saved.xp;this.xpNext=saved.xpNext;this.level=saved.level;
+    this.gold=saved.gold;this.kills=saved.kills;this.damageBonus=saved.damageBonus;
+    this.hpBonus=saved.hpBonus;this.critBonus=saved.critBonus;this.attackCount=saved.attackCount;
+    this.lastVowReady=saved.lastVowReady;this.inventory=[...saved.inventory];
+    this.equipped=[...saved.equipped];this.setBonusTiers={...saved.setBonusTiers};
+    this.deathRewarded=false;this.cleared=false;this.gameOver=false;
+    this.abilityReadyAt=0;this.dodgeReadyAt=0;this.shieldUntil=0;
+    this.spawnFloor();this.emitHud(true);
+  }
+
   private loadMeta(){
     try{
       const raw=window.localStorage.getItem('tod-meta');
@@ -806,12 +877,12 @@ export default class TowerScene extends Phaser.Scene {
     this.meta.souls-=cost;
     if(kind==='damage'){this.meta.damage++;this.damageBonus++; }
     if(kind==='vitality'){this.meta.vitality++;this.hpBonus+=12;this.maxHp+=12;this.hp=Math.min(this.maxHp,this.hp+12);}
-    this.saveMeta();this.emitHud(true);
+    this.saveMeta();if(this.cleared)this.saveRun();this.emitHud(true);
   }
 
   private emitHud(force=false,extra:Record<string,unknown>={}){
     const theme=this.floor?this.getTheme():{name:'ПРЕДДВЕРИЕ',sub:'Башня ждёт'};
-    const data:TowerHud={floor:this.floor,floorName:theme.name,floorSub:theme.sub,hp:this.hp,maxHp:this.maxHp,xp:this.xp,xpNext:this.xpNext,level:this.level,gold:this.gold,kills:this.kills,remaining:this.enemies.length,heroId:this.heroId,inventory:[...this.inventory],equipped:[...this.equipped],cleared:this.cleared,gameOver:this.gameOver,boss:this.bossFloor,abilityReady:this.time.now>=this.abilityReadyAt,souls:this.meta.souls,metaDamage:this.meta.damage,metaVitality:this.meta.vitality};
+    const data:TowerHud={continueAvailable:this.loadRun()!==null,floor:this.floor,floorName:theme.name,floorSub:theme.sub,hp:this.hp,maxHp:this.maxHp,xp:this.xp,xpNext:this.xpNext,level:this.level,gold:this.gold,kills:this.kills,remaining:this.enemies.length,heroId:this.heroId,inventory:[...this.inventory],equipped:[...this.equipped],cleared:this.cleared,gameOver:this.gameOver,boss:this.bossFloor,abilityReady:this.time.now>=this.abilityReadyAt,souls:this.meta.souls,metaDamage:this.meta.damage,metaVitality:this.meta.vitality};
     this.game.events.emit('tower:hud',data);
     if(Object.keys(extra).length)this.game.events.emit('tower:reward',extra);
   }
