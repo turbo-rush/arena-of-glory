@@ -956,21 +956,38 @@ export default class TowerScene extends Phaser.Scene {
     try{
       const remote=await loadCloudSave();
       if(remote){
-        if(!window.localStorage.getItem('tod-run')&&remote.tower_run){
-          window.localStorage.setItem('tod-run',JSON.stringify(remote.tower_run));
+        const parseLocal=(key:string):any=>{
+          try{const raw=window.localStorage.getItem(key);return raw?JSON.parse(raw):null;}catch{return null;}
+        };
+        const localRun=parseLocal('tod-run');
+        const remoteRun=remote.tower_run;
+        const localFloor=typeof localRun?.floor==='number'?localRun.floor:0;
+        const remoteFloor=typeof remoteRun?.floor==='number'?remoteRun.floor:0;
+        if(remoteRun&&remoteFloor>localFloor){
+          window.localStorage.setItem('tod-run',JSON.stringify(remoteRun));
+        }else if(!localRun&&remoteRun){
+          window.localStorage.setItem('tod-run',JSON.stringify(remoteRun));
         }
-        if(!window.localStorage.getItem('tod-meta')&&remote.meta){
-          window.localStorage.setItem('tod-meta',JSON.stringify(remote.meta));
-        }
-        if(!window.localStorage.getItem('tod-selected-hero')&&typeof remote.profile?.selectedHero==='string'){
+
+        const localMeta=parseLocal('tod-meta')||{};
+        const remoteMeta=remote.meta||{};
+        const mergedMeta={
+          souls:Math.max(Number(localMeta.souls)||0,Number(remoteMeta.souls)||0),
+          damage:Math.max(Number(localMeta.damage)||0,Number(remoteMeta.damage)||0),
+          vitality:Math.max(Number(localMeta.vitality)||0,Number(remoteMeta.vitality)||0)
+        };
+        window.localStorage.setItem('tod-meta',JSON.stringify(mergedMeta));
+
+        if(!window.localStorage.getItem('tod-selected-hero')&&typeof remote.profile?.selectedHero==='string'&&HERO_CLASSES.some(hero=>hero.id===remote.profile?.selectedHero)){
           window.localStorage.setItem('tod-selected-hero',remote.profile.selectedHero);
         }
-        if(!window.localStorage.getItem('tod-profile-name')&&typeof remote.profile?.profileName==='string'){
+        if((!window.localStorage.getItem('tod-profile-name')||window.localStorage.getItem('tod-profile-name')==='Путник')&&typeof remote.profile?.profileName==='string'){
           window.localStorage.setItem('tod-profile-name',remote.profile.profileName);
         }
-        if(!window.localStorage.getItem('tod-best')&&typeof remote.profile?.bestFloor==='number'){
-          window.localStorage.setItem('tod-best',String(remote.profile.bestFloor));
-        }
+        const localBest=Number(window.localStorage.getItem('tod-best')||0);
+        const remoteBest=Number(remote.profile?.bestFloor)||0;
+        window.localStorage.setItem('tod-best',String(Math.max(localBest,remoteBest)));
+
         const localClaims=this.loadDungeonClaims();
         const remoteClaims=Array.isArray(remote.dungeon_artifacts)?remote.dungeon_artifacts:[];
         remoteClaims.forEach(value=>{if(typeof value==='string')localClaims.add(value);});
