@@ -74,6 +74,14 @@ interface SavedRun {
   metaVitality: number;
 }
 
+interface DungeonCheckpoint {
+  version: 1;
+  tier: 'green'|'yellow'|'orange'|'red'|'blue'|'purple';
+  room: number;
+  rooms: number;
+  run: SavedRun;
+}
+
 export interface TowerHud {
   floor: number;
   floorName: string;
@@ -97,6 +105,7 @@ export interface TowerHud {
   metaDamage: number;
   metaVitality: number;
   continueAvailable: boolean;
+  continueDungeonAvailable: boolean;
   dungeonMode: boolean;
   dungeonRoom: number;
   dungeonRooms: number;
@@ -165,6 +174,7 @@ export default class TowerScene extends Phaser.Scene {
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,SPACE,SHIFT,ONE,TWO,THREE') as Record<string, Phaser.Input.Keyboard.Key>;
     this.game.events.on('tower:start', this.handleStart, this);
     this.game.events.on('dungeon:start', this.startDungeon, this);
+    this.game.events.on('dungeon:continue', this.continueDungeon, this);
     this.game.events.on('dungeon:exit', this.exitDungeon, this);
     this.game.events.on('tower:continue', this.continueRun, this);
     this.game.events.on('tower:move', this.handleMove, this);
@@ -190,11 +200,13 @@ export default class TowerScene extends Phaser.Scene {
     await this.cloudReady;
     const tiers={green:{floor:5,rooms:4},yellow:{floor:10,rooms:5},orange:{floor:15,rooms:5},red:{floor:20,rooms:6},blue:{floor:25,rooms:6},purple:{floor:30,rooms:7}};
     const config=tiers[payload.tier]??tiers.green;
+    this.clearDungeonCheckpoint();
     this.dungeonMode=true;this.dungeonTier=payload.tier;this.dungeonRoom=1;this.dungeonRooms=config.rooms;this.dungeonComplete=false;
     this.startRun(payload.heroId,true);
     this.dungeonMode=true;this.floor=config.floor;this.spawnFloor();this.emitHud(true);
   }
   private exitDungeon(){
+    this.clearDungeonCheckpoint();
     this.dungeonMode=false;this.dungeonComplete=false;this.dungeonRoom=0;this.dungeonRooms=0;
     this.cleared=false;this.gameOver=false;this.emitHud(true);
   }
@@ -879,7 +891,7 @@ export default class TowerScene extends Phaser.Scene {
       this.tweens.add({targets:vow,y:vow.y-28,alpha:0,duration:1100,onComplete:()=>vow.destroy()});
     } else this.hp=Math.max(0,this.hp-amount);
     this.player.setTint(0xff7777);this.time.delayedCall(130,()=>{if(this.player?.active)this.player.clearTint();});
-    if(this.hp<=0){this.gameOver=true;this.moveVector={x:0,y:0};(this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0,0);try{window.localStorage.removeItem('tod-run');}catch{/* Storage may be unavailable. */}if(!this.deathRewarded){this.deathRewarded=true;this.meta.souls+=Math.max(5,this.floor*3+this.kills);this.saveMeta();}}
+    if(this.hp<=0){this.gameOver=true;this.moveVector={x:0,y:0};(this.player.body as Phaser.Physics.Arcade.Body).setVelocity(0,0);try{window.localStorage.removeItem('tod-run');}catch{/* Storage may be unavailable. */}if(this.dungeonMode)this.clearDungeonCheckpoint();if(!this.deathRewarded){this.deathRewarded=true;this.meta.souls+=Math.max(5,this.floor*3+this.kills);this.saveMeta();}}
     this.emitHud(true);
   }
 
@@ -939,6 +951,7 @@ export default class TowerScene extends Phaser.Scene {
     this.gold+=35+this.floor*9+(this.bossFloor?120:0);
     this.xp+=35+this.floor*12;
     while(this.xp>=this.xpNext){this.xp-=this.xpNext;this.level++;this.xpNext=Math.round(this.xpNext*1.28);this.maxHp+=8;this.hp=Math.min(this.maxHp,this.hp+28);this.damageBonus+=1;}
+    if(this.dungeonMode){if(this.dungeonComplete)this.clearDungeonCheckpoint();else this.saveDungeonCheckpoint();}
     this.add.text(480,250,'ЭТАЖ ОЧИЩЕН',{fontFamily:'monospace',fontSize:'24px',color:'#f4d18c',fontStyle:'bold'}).setOrigin(0.5).setDepth(60);
     this.add.text(480,280,'НАГРАДА ПОЛУЧЕНА',{fontFamily:'monospace',fontSize:'12px',color:'#a9b5c6'}).setOrigin(0.5).setDepth(60);
     // Persist only completed-floor checkpoints; mid-floor chest saves could replay the same floor and rewards.
@@ -949,7 +962,7 @@ export default class TowerScene extends Phaser.Scene {
   private nextFloor(){
     if(this.dungeonMode){
       if(!this.cleared||this.gameOver||this.dungeonComplete||this.dungeonRoom>=this.dungeonRooms)return;
-      this.dungeonRoom++;this.floor++;this.hp=Math.min(this.maxHp,this.hp+Math.ceil(this.maxHp*0.04));this.spawnFloor();return;
+      this.dungeonRoom++;this.floor++;this.hp=Math.min(this.maxHp,this.hp+Math.ceil(this.maxHp*0.04));this.spawnFloor();this.saveDungeonCheckpoint();return;
     }
     if(!this.cleared||this.gameOver)return;
     this.floor++;this.hp=Math.min(this.maxHp,this.hp+Math.ceil(this.maxHp*0.08));this.spawnFloor();
@@ -998,10 +1011,27 @@ export default class TowerScene extends Phaser.Scene {
         const remoteClaims=Array.isArray(remote.dungeon_artifacts)?remote.dungeon_artifacts:[];
         remoteClaims.forEach(value=>{if(typeof value==='string')localClaims.add(value);});
         window.localStorage.setItem('tod-dungeon-artifacts',JSON.stringify([...localClaims]));
+
+        if(!preferLocal){
+          if(remote.dungeon_run&&typeof remote.dungeon_run==='object')window.localStorage.setItem('tod-dungeon-run',JSON.stringify(remote.dungeon_run));
+          else window.localStorage.removeItem('tod-dungeon-run');
+        }
       }
       this.meta=this.loadMeta();
       queueCloudSave();
+      this.emitHud(true);
     }catch{/* Cloud sync is optional; local progress remains playable. */}
+  }
+
+  private isValidSavedRun(value:Partial<SavedRun>|null):value is SavedRun{
+    if(!value)return false;
+    const validHero=HERO_CLASSES.some(hero=>hero.id===value.heroId);
+    const numeric=['floor','hp','maxHp','xp','xpNext','level','gold','kills','damageBonus','hpBonus','critBonus','attackCount','metaDamage','metaVitality'] as const;
+    if(value.version!==1||!validHero||numeric.some(key=>typeof value[key]!=='number'||!Number.isFinite(value[key])||(value[key] as number)<0))return false;
+    if(!Array.isArray(value.inventory)||!value.inventory.every(item=>item&&typeof item.id==='string'&&typeof item.name==='string'&&typeof item.power==='number'))return false;
+    if(!Array.isArray(value.equipped)||!value.equipped.every(id=>typeof id==='string'))return false;
+    if(typeof value.lastVowReady!=='boolean'||!value.setBonusTiers||typeof value.setBonusTiers!=='object')return false;
+    return (value.floor??0)>=1&&(value.maxHp??0)>=1&&(value.xpNext??0)>=1;
   }
 
   private loadRun():SavedRun|null{
@@ -1009,28 +1039,67 @@ export default class TowerScene extends Phaser.Scene {
       const raw=window.localStorage.getItem('tod-run');
       if(!raw)return null;
       const value=JSON.parse(raw) as Partial<SavedRun>;
-      const validHero=HERO_CLASSES.some(hero=>hero.id===value.heroId);
-      const numeric=['floor','hp','maxHp','xp','xpNext','level','gold','kills','damageBonus','hpBonus','critBonus','attackCount','metaDamage','metaVitality'] as const;
-      if(value.version!==1||!validHero||numeric.some(key=>typeof value[key]!=='number'||!Number.isFinite(value[key])||(value[key] as number)<0))return null;
-      if(!Array.isArray(value.inventory)||!value.inventory.every(item=>item&&typeof item.id==='string'&&typeof item.name==='string'&&typeof item.power==='number'))return null;
-      if(!Array.isArray(value.equipped)||!value.equipped.every(id=>typeof id==='string'))return null;
-      if(typeof value.lastVowReady!=='boolean'||!value.setBonusTiers||typeof value.setBonusTiers!=='object')return null;
-      if((value.floor??0)<1||(value.maxHp??0)<1||(value.xpNext??0)<1)return null;
-      return value as SavedRun;
+      return this.isValidSavedRun(value)?value:null;
     }catch{return null;}
   }
 
-  private saveRun(){
-    if(!this.heroDef||this.gameOver)return;
-    const save:SavedRun={
-      version:1,heroId:this.heroId,floor:this.cleared?this.floor+1:this.floor,
+  private loadDungeonRun():DungeonCheckpoint|null{
+    try{
+      const raw=window.localStorage.getItem('tod-dungeon-run');
+      if(!raw)return null;
+      const value=JSON.parse(raw) as Partial<DungeonCheckpoint>;
+      const tiers=['green','yellow','orange','red','blue','purple'];
+      if(value.version!==1||!tiers.includes(value.tier??'')||typeof value.room!=='number'||typeof value.rooms!=='number'||value.room<1||value.rooms<value.room||!this.isValidSavedRun(value.run??null))return null;
+      return value as DungeonCheckpoint;
+    }catch{return null;}
+  }
+
+  private createSavedRun(floor=this.cleared?this.floor+1:this.floor):SavedRun{
+    return {
+      version:1,heroId:this.heroId,floor,
       hp:this.hp,maxHp:this.maxHp,xp:this.xp,xpNext:this.xpNext,level:this.level,
       gold:this.gold,kills:this.kills,damageBonus:this.damageBonus,hpBonus:this.hpBonus,
       critBonus:this.critBonus,attackCount:this.attackCount,lastVowReady:this.lastVowReady,
       inventory:this.inventory,equipped:this.equipped,setBonusTiers:this.setBonusTiers,
       metaDamage:this.meta.damage,metaVitality:this.meta.vitality
     };
-    try{window.localStorage.setItem('tod-run',JSON.stringify(save));queueCloudSave();}catch{/* Keep the run playable if storage is full or blocked. */}
+  }
+
+  private saveRun(){
+    if(!this.heroDef||this.gameOver)return;
+    try{window.localStorage.setItem('tod-run',JSON.stringify(this.createSavedRun()));queueCloudSave();}catch{/* Keep the run playable if storage is full or blocked. */}
+  }
+
+  private saveDungeonCheckpoint(){
+    if(!this.heroDef||this.gameOver||this.dungeonComplete||this.dungeonRoom>=this.dungeonRooms)return;
+    const checkpoint:DungeonCheckpoint={version:1,tier:this.dungeonTier,room:this.dungeonRoom+1,rooms:this.dungeonRooms,run:this.createSavedRun(this.floor+1)};
+    try{window.localStorage.setItem('tod-dungeon-run',JSON.stringify(checkpoint));queueCloudSave();}catch{/* Keep the expedition playable if storage is unavailable. */}
+  }
+
+  private clearDungeonCheckpoint(){
+    try{window.localStorage.removeItem('tod-dungeon-run');queueCloudSave();}catch{/* Storage may be unavailable. */}
+  }
+
+  private async continueDungeon(){
+    await this.cloudReady;
+    const checkpoint=this.loadDungeonRun();
+    if(!checkpoint){this.emitHud(true);return;}
+    const saved=checkpoint.run;
+    this.heroId=saved.heroId;
+    this.heroDef=HERO_CLASSES.find(hero=>hero.id===saved.heroId)??HERO_CLASSES[1];
+    this.meta=this.loadMeta();
+    const extraDamage=Math.max(0,this.meta.damage-saved.metaDamage);
+    const extraVitality=Math.max(0,this.meta.vitality-saved.metaVitality);
+    this.dungeonMode=true;this.dungeonTier=checkpoint.tier;this.dungeonRoom=checkpoint.room;this.dungeonRooms=checkpoint.rooms;this.dungeonComplete=false;
+    this.floor=saved.floor;this.maxHp=saved.maxHp+extraVitality*12;this.hp=Math.min(saved.hp+extraVitality*12,this.maxHp);
+    this.xp=saved.xp;this.xpNext=saved.xpNext;this.level=saved.level;
+    this.gold=saved.gold;this.kills=saved.kills;this.damageBonus=saved.damageBonus+extraDamage;
+    this.hpBonus=saved.hpBonus+extraVitality*12;this.critBonus=saved.critBonus;this.attackCount=saved.attackCount;
+    this.lastVowReady=saved.lastVowReady;this.inventory=[...saved.inventory];
+    this.equipped=[...saved.equipped];this.setBonusTiers={...saved.setBonusTiers};
+    this.deathRewarded=false;this.cleared=false;this.gameOver=false;
+    this.abilityReadyAt=0;this.dodgeReadyAt=0;this.shieldUntil=0;
+    this.spawnFloor();this.emitHud(true);
   }
 
   private async continueRun(){
@@ -1077,7 +1146,7 @@ export default class TowerScene extends Phaser.Scene {
 
   private emitHud(force=false,extra:Record<string,unknown>={}){
     const theme=this.floor?this.getTheme():{name:'ПРЕДДВЕРИЕ',sub:'Башня ждёт'};
-    const data:TowerHud={continueAvailable:!this.dungeonMode&&this.loadRun()!==null,floor:this.floor,floorName:this.dungeonMode?'ПОДЗЕМЕЛЬЕ':theme.name,floorSub:this.dungeonMode?this.dungeonTier.toUpperCase()+' · КОМНАТА '+this.dungeonRoom+'/'+this.dungeonRooms:theme.sub,hp:this.hp,maxHp:this.maxHp,xp:this.xp,xpNext:this.xpNext,level:this.level,gold:this.gold,kills:this.kills,remaining:this.enemies.length,heroId:this.heroId,inventory:[...this.inventory],equipped:[...this.equipped],cleared:this.cleared,gameOver:this.gameOver,boss:this.bossFloor,abilityReady:this.time.now>=this.abilityReadyAt,souls:this.meta.souls,metaDamage:this.meta.damage,metaVitality:this.meta.vitality,dungeonMode:this.dungeonMode,dungeonRoom:this.dungeonRoom,dungeonRooms:this.dungeonRooms,dungeonTier:this.dungeonTier,dungeonComplete:this.dungeonComplete};
+    const data:TowerHud={continueAvailable:!this.dungeonMode&&this.loadRun()!==null,continueDungeonAvailable:this.loadDungeonRun()!==null,floor:this.floor,floorName:this.dungeonMode?'ПОДЗЕМЕЛЬЕ':theme.name,floorSub:this.dungeonMode?this.dungeonTier.toUpperCase()+' · КОМНАТА '+this.dungeonRoom+'/'+this.dungeonRooms:theme.sub,hp:this.hp,maxHp:this.maxHp,xp:this.xp,xpNext:this.xpNext,level:this.level,gold:this.gold,kills:this.kills,remaining:this.enemies.length,heroId:this.heroId,inventory:[...this.inventory],equipped:[...this.equipped],cleared:this.cleared,gameOver:this.gameOver,boss:this.bossFloor,abilityReady:this.time.now>=this.abilityReadyAt,souls:this.meta.souls,metaDamage:this.meta.damage,metaVitality:this.meta.vitality,dungeonMode:this.dungeonMode,dungeonRoom:this.dungeonRoom,dungeonRooms:this.dungeonRooms,dungeonTier:this.dungeonTier,dungeonComplete:this.dungeonComplete};
     this.game.events.emit('tower:hud',data);
     if(Object.keys(extra).length)this.game.events.emit('tower:reward',extra);
   }
