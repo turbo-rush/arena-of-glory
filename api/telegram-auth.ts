@@ -1,11 +1,10 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
-
 interface RequestLike { method?: string; body?: { initData?: unknown }; }
 interface ResponseLike { status(code:number): ResponseLike; json(body:unknown): void; }
+const runtimeProcess=(globalThis as typeof globalThis & {process?:{env?:Record<string,string|undefined>}}).process;
 
-export default function handler(req:RequestLike,res:ResponseLike) {
+export default async function handler(req:RequestLike,res:ResponseLike) {
   if(req.method!=='POST')return res.status(405).json({authenticated:false,reason:'method_not_allowed'});
-  const botToken=process.env.BOT_TOKEN;
+  const botToken=runtimeProcess?.env?.BOT_TOKEN;
   if(!botToken)return res.status(503).json({authenticated:false,reason:'telegram_bot_token_not_configured'});
   const initData=req.body?.initData;
   if(typeof initData!=='string'||initData.length===0||initData.length>8192)return res.status(400).json({authenticated:false,reason:'invalid_init_data'});
@@ -17,10 +16,14 @@ export default function handler(req:RequestLike,res:ResponseLike) {
     const now=Math.floor(Date.now()/1000);
     if(!Number.isFinite(authDate)||authDate<=0||now-authDate>86400||authDate-now>60)return res.status(401).json({authenticated:false,reason:'expired_init_data'});
     const checkString=[...params.entries()].filter(([key])=>key!=='hash'&&key!=='signature').sort(([a],[b])=>a<b?-1:a>b?1:0).map(([key,value])=>key+'='+value).join('\\n');
-    const secret=createHmac('sha256','WebAppData').update(botToken).digest();
-    const calculated=createHmac('sha256',secret).update(checkString).digest();
-    const supplied=Buffer.from(receivedHash,'hex');
-    if(supplied.length!==calculated.length||!timingSafeEqual(supplied,calculated))return res.status(401).json({authenticated:false,reason:'invalid_signature'});
+    const encoder=new TextEncoder();
+    const initialKey=await crypto.subtle.importKey('raw',encoder.encode('WebAppData'),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+    const secret=await crypto.subtle.sign('HMAC',initialKey,encoder.encode(botToken));
+    const signingKey=await crypto.subtle.importKey('raw',secret,{name:'HMAC',hash:'SHA-256'},false,['sign']);
+    const digest=new Uint8Array(await crypto.subtle.sign('HMAC',signingKey,encoder.encode(checkString)));
+    const calculated=[...digest].map(value=>value.toString(16).padStart(2,'0')).join('');
+    let mismatch=0;for(let i=0;i<64;i++)mismatch|=calculated.charCodeAt(i)^receivedHash.toLowerCase().charCodeAt(i);
+    if(mismatch!==0)return res.status(401).json({authenticated:false,reason:'invalid_signature'});
     const rawUser=params.get('user');
     if(!rawUser)return res.status(401).json({authenticated:false,reason:'telegram_user_missing'});
     const user=JSON.parse(rawUser) as Record<string,unknown>;
