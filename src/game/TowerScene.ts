@@ -384,8 +384,7 @@ export default class TowerScene extends Phaser.Scene {
       this.hp=Math.min(this.maxHp,this.hp+Math.ceil(this.maxHp*0.1));
       const burst=this.add.circle(cache.x,cache.y,10,0xffd77d,0.8).setDepth(30);
       this.tweens.add({targets:burst,scale:4,alpha:0,duration:360,onComplete:()=>burst.destroy()});
-      this.saveRun();
-    this.emitHud(true,{reward});
+      this.emitHud(true,{reward});
       this.game.events.emit('tower:cache-opened',{gold:bonusGold});
     }
     for(const trap of this.traps){
@@ -808,6 +807,8 @@ export default class TowerScene extends Phaser.Scene {
     while(this.xp>=this.xpNext){this.xp-=this.xpNext;this.level++;this.xpNext=Math.round(this.xpNext*1.28);this.maxHp+=8;this.hp=Math.min(this.maxHp,this.hp+28);this.damageBonus+=1;}
     this.add.text(480,250,'ЭТАЖ ОЧИЩЕН',{fontFamily:'monospace',fontSize:'24px',color:'#f4d18c',fontStyle:'bold'}).setOrigin(0.5).setDepth(60);
     this.add.text(480,280,'НАГРАДА ПОЛУЧЕНА',{fontFamily:'monospace',fontSize:'12px',color:'#a9b5c6'}).setOrigin(0.5).setDepth(60);
+    // Persist only completed-floor checkpoints; mid-floor chest saves could replay the same floor and rewards.
+    this.saveRun();
     this.emitHud(true,{reward});
   }
 
