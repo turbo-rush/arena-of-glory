@@ -21,3 +21,8 @@
 
 /* Equipment set progress */
 .set-progress{grid-template-columns:34px minmax(0,1fr);background:linear-gradient(110deg,#242d3b,#192330);border-color:#756044;box-shadow:inset 3px 0 #c6a16c}.set-progress .item-icon{color:#e2c18a}.set-progress b{color:#f0d7aa}.set-progress small{display:block;color:#c6a16c;font:8px 'DM Mono',monospace;letter-spacing:1.2px;margin-top:4px}.set-progress p{margin:5px 0 8px;color:#aab4c1;font-size:10px}.set-pieces{display:flex;gap:5px}.set-pieces i{display:block;width:28px;height:4px;background:#3c4857;border-radius:4px}.set-pieces i.filled{background:#e2bd7c;box-shadow:0 0 7px #d4a15e88}
+
+
+/* Item enhancement controls */
+.item-actions{margin-left:auto;display:flex;flex-direction:column;gap:6px;flex:none}.item-actions button{margin:0;white-space:nowrap}.item-actions button+button{border-color:#8a704d;color:#e5bd7c}.item-actions button:disabled{opacity:.35;cursor:not-allowed}
+@media(max-width:520px){.inventory-item{align-items:flex-start;flex-wrap:wrap}.item-actions{width:100%;margin-left:51px;flex-direction:row;flex-wrap:wrap}.item-actions button{flex:1;min-width:105px}}

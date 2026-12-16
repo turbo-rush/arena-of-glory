@@ -72,6 +72,7 @@ export interface LootItem {
   setId?: string;
   setName?: string;
   setPieceId?: string;
+  upgradeLevel?: number;
 }
 
 const LOOT: LootItem[] = [

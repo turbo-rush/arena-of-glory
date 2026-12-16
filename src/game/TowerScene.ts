@@ -158,6 +158,7 @@ export default class TowerScene extends Phaser.Scene {
     this.game.events.on('tower:dodge', this.dodge, this);
     this.game.events.on('tower:potion', this.usePotion, this);
     this.game.events.on('tower:equip', this.equipItem, this);
+    this.game.events.on('tower:upgrade-item', this.upgradeItem, this);
     this.game.events.on('tower:meta-upgrade', this.upgradeMeta, this);
     this.game.events.on('tower:next-floor', this.nextFloor, this);
     this.game.events.on('tower:restart', this.restartRun, this);
@@ -699,25 +700,68 @@ export default class TowerScene extends Phaser.Scene {
     this.emitHud(true);
   }
 
+  private applyItemPower(item:LootItem,nextPower:number,previousPower=0,applyFixedEffects=false){
+    const delta=nextPower-previousPower;
+    if(item.kind==='weapon'){this.damageBonus+=delta;return;}
+    if(item.kind==='armor'){
+      this.maxHp+=delta;this.hp=Math.min(this.maxHp,this.hp+delta);return;
+    }
+    if(item.kind!=='artifact')return;
+    if(item.id.startsWith('bone-crown')||item.id.startsWith('iron-heart')){
+      this.maxHp+=delta;this.hp=Math.min(this.maxHp,this.hp+delta);
+    }else if(item.id.startsWith('soul-phylactery')){
+      this.critBonus+=delta/100;
+      if(applyFixedEffects)this.damageBonus+=8;
+    }else if(item.id.startsWith('abyss-sigil')){
+      this.damageBonus+=delta;
+      if(applyFixedEffects){this.maxHp=Math.round(this.maxHp*1.18);this.hp=Math.min(this.maxHp,this.hp+18);}
+    }else if(item.id.startsWith('hunter-mark')){
+      this.critBonus+=delta/100;
+    }else if(item.id.startsWith('abyss-heart')){
+      this.damageBonus+=Math.round(nextPower*0.7)-Math.round(previousPower*0.7);
+      if(applyFixedEffects){this.maxHp=Math.max(40,this.maxHp-15);this.hp=Math.min(this.hp,this.maxHp);}
+    }else if(item.id.startsWith('dragon-blood')){
+      this.damageBonus+=Math.round(nextPower*0.8)-Math.round(previousPower*0.8);
+    }else{
+      const nextBonus=Math.max(1,Math.round(nextPower*0.35));
+      const previousBonus=applyFixedEffects?0:Math.max(1,Math.round(previousPower*0.35));
+      this.damageBonus+=nextBonus-previousBonus;
+    }
+  }
+
   private equipItem(id:string){
     const item=this.inventory.find(i=>i.id===id);
     if(!item||item.kind==='potion'||this.equipped.includes(id))return;
     this.equipped.push(id);
-    if(item.kind==='weapon')this.damageBonus+=item.power;
-    if(item.kind==='armor'){this.maxHp+=item.power;this.hp=Math.min(this.maxHp,this.hp+item.power);}
-    if(item.kind==='artifact'){
-      if(item.id.startsWith('bone-crown')){this.maxHp+=item.power;this.hp=Math.min(this.maxHp,this.hp+item.power);}
-      else if(item.id.startsWith('soul-phylactery')){this.critBonus+=item.power/100;this.damageBonus+=8;}
-      else if(item.id.startsWith('abyss-sigil')){this.damageBonus+=item.power;this.maxHp=Math.round(this.maxHp*1.18);this.hp=Math.min(this.maxHp,this.hp+18);}
-      else if(item.id.startsWith('iron-heart')){this.maxHp+=item.power;this.hp=Math.min(this.maxHp,this.hp+item.power);}
-      else if(item.id.startsWith('hunter-mark')){this.critBonus+=item.power/100;}
-      else if(item.id.startsWith('abyss-heart')){this.damageBonus+=Math.round(item.power*0.7);this.maxHp=Math.max(40,this.maxHp-15);this.hp=Math.min(this.hp,this.maxHp);}
-      else if(item.id.startsWith('dragon-blood')){this.damageBonus+=Math.round(item.power*0.8);}
-      else this.damageBonus+=Math.max(1,Math.round(item.power*0.35));
-    }
+    this.applyItemPower(item,item.power,0,true);
     if(item.id.startsWith('last-vow'))this.lastVowReady=true;
     if(item.setId)this.applySetBonuses(item.setId);
     if(this.cleared)this.saveRun();
+    this.emitHud(true);
+  }
+
+  private upgradeItem(id:string){
+    if(!this.cleared||this.gameOver)return;
+    const item=this.inventory.find(entry=>entry.id===id);
+    if(!item||item.kind==='potion')return;
+    const level=item.upgradeLevel??0;
+    if(level>=5)return;
+    const cost=100+level*80;
+    if(this.gold<cost)return;
+    const previousPower=item.power;
+    item.power+=1;
+    item.upgradeLevel=level+1;
+    this.gold-=cost;
+    if(this.equipped.includes(id))this.applyItemPower(item,item.power,previousPower,false);
+    if(item.upgradeLevel===3||item.upgradeLevel===5){
+      const rarityOrder:LootItem['rarity'][]=['Обычный','Необычный','Редкий','Эпический','Легендарный','Мифический'];
+      const rarityIndex=rarityOrder.indexOf(item.rarity);
+      if(rarityIndex>=0&&rarityIndex<rarityOrder.length-1){
+        item.rarity=rarityOrder[rarityIndex+1];
+        item.color=['#aaa79b','#79b987','#6aa7d9','#a779d5','#e0a84c','#ec6a87'][rarityIndex+1];
+      }
+    }
+    this.saveRun();
     this.emitHud(true);
   }
 
