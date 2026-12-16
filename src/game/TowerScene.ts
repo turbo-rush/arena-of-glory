@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { HERO_CLASSES, BOSSES, monsterForFloor, bossForFloor, rollLoot, type HeroId, type HeroClass, type MonsterDef, type LootItem } from './towerContent';
+import { loadCloudSave, queueCloudSave } from './cloudSave';
 
 interface EnemyState {
   sprite: Phaser.Physics.Arcade.Sprite;
@@ -151,6 +152,7 @@ export default class TowerScene extends Phaser.Scene {
   private dungeonComplete = false;
   private dungeonArtifactClaims = new Set<string>();
   private lastHud = 0;
+  private cloudReady: Promise<void> = Promise.resolve();
 
   constructor() { super('TowerScene'); }
 
@@ -176,14 +178,16 @@ export default class TowerScene extends Phaser.Scene {
     this.game.events.on('tower:next-floor', this.nextFloor, this);
     this.game.events.on('tower:restart', this.restartRun, this);
     this.meta=this.loadMeta();
+    this.cloudReady=this.restoreCloudSave();
     this.drawArena();
     this.emitHud(true);
     this.add.text(480, 275, 'ВЫБЕРИ ГЕРОЯ', { fontFamily:'monospace', fontSize:'22px', color:'#e9e1d1', fontStyle:'bold' }).setOrigin(0.5).setDepth(50);
     this.add.text(480, 310, 'Башня ждёт твоего решения', { fontFamily:'monospace', fontSize:'12px', color:'#8e98a9' }).setOrigin(0.5).setDepth(50);
   }
 
-  private handleStart(id: HeroId) { this.dungeonMode=false; this.startRun(id); }
-  private startDungeon(payload:{heroId:HeroId;tier:'green'|'yellow'|'orange'|'red'|'blue'|'purple'}){
+  private async handleStart(id: HeroId) { await this.cloudReady; this.dungeonMode=false; this.startRun(id); }
+  private async startDungeon(payload:{heroId:HeroId;tier:'green'|'yellow'|'orange'|'red'|'blue'|'purple'}){
+    await this.cloudReady;
     const tiers={green:{floor:5,rooms:4},yellow:{floor:10,rooms:5},orange:{floor:15,rooms:5},red:{floor:20,rooms:6},blue:{floor:25,rooms:6},purple:{floor:30,rooms:7}};
     const config=tiers[payload.tier]??tiers.green;
     this.dungeonMode=true;this.dungeonTier=payload.tier;this.dungeonRoom=1;this.dungeonRooms=config.rooms;this.dungeonComplete=false;
@@ -948,6 +952,35 @@ export default class TowerScene extends Phaser.Scene {
 
   private restartRun(){if(this.dungeonMode){this.startDungeon({heroId:this.heroId,tier:this.dungeonTier});return;}this.startRun(this.heroId);}
 
+  private async restoreCloudSave(){
+    try{
+      const remote=await loadCloudSave();
+      if(remote){
+        if(!window.localStorage.getItem('tod-run')&&remote.tower_run){
+          window.localStorage.setItem('tod-run',JSON.stringify(remote.tower_run));
+        }
+        if(!window.localStorage.getItem('tod-meta')&&remote.meta){
+          window.localStorage.setItem('tod-meta',JSON.stringify(remote.meta));
+        }
+        if(!window.localStorage.getItem('tod-selected-hero')&&typeof remote.profile?.selectedHero==='string'){
+          window.localStorage.setItem('tod-selected-hero',remote.profile.selectedHero);
+        }
+        if(!window.localStorage.getItem('tod-profile-name')&&typeof remote.profile?.profileName==='string'){
+          window.localStorage.setItem('tod-profile-name',remote.profile.profileName);
+        }
+        if(!window.localStorage.getItem('tod-best')&&typeof remote.profile?.bestFloor==='number'){
+          window.localStorage.setItem('tod-best',String(remote.profile.bestFloor));
+        }
+        const localClaims=this.loadDungeonClaims();
+        const remoteClaims=Array.isArray(remote.dungeon_artifacts)?remote.dungeon_artifacts:[];
+        remoteClaims.forEach(value=>{if(typeof value==='string')localClaims.add(value);});
+        window.localStorage.setItem('tod-dungeon-artifacts',JSON.stringify([...localClaims]));
+      }
+      this.meta=this.loadMeta();
+      queueCloudSave();
+    }catch{/* Cloud sync is optional; local progress remains playable. */}
+  }
+
   private loadRun():SavedRun|null{
     try{
       const raw=window.localStorage.getItem('tod-run');
@@ -974,10 +1007,11 @@ export default class TowerScene extends Phaser.Scene {
       inventory:this.inventory,equipped:this.equipped,setBonusTiers:this.setBonusTiers,
       metaDamage:this.meta.damage,metaVitality:this.meta.vitality
     };
-    try{window.localStorage.setItem('tod-run',JSON.stringify(save));}catch{/* Keep the run playable if storage is full or blocked. */}
+    try{window.localStorage.setItem('tod-run',JSON.stringify(save));queueCloudSave();}catch{/* Keep the run playable if storage is full or blocked. */}
   }
 
-  private continueRun(){
+  private async continueRun(){
+    await this.cloudReady;
     const saved=this.loadRun();
     if(!saved){this.emitHud(true);return;}
     this.heroId=saved.heroId;
@@ -997,7 +1031,7 @@ export default class TowerScene extends Phaser.Scene {
   }
 
   private loadDungeonClaims():Set<string>{try{const raw=JSON.parse(window.localStorage.getItem('tod-dungeon-artifacts')||'[]');return new Set(Array.isArray(raw)?raw.filter((v):v is string=>typeof v==='string'):[]);}catch{return new Set();}}
-  private saveDungeonClaims(){try{window.localStorage.setItem('tod-dungeon-artifacts',JSON.stringify([...this.dungeonArtifactClaims]));}catch{/* Optional local persistence. */}}
+  private saveDungeonClaims(){try{window.localStorage.setItem('tod-dungeon-artifacts',JSON.stringify([...this.dungeonArtifactClaims]));queueCloudSave();}catch{/* Optional local persistence. */}}
 
   private loadMeta(){
     try{
@@ -1007,7 +1041,7 @@ export default class TowerScene extends Phaser.Scene {
     }catch{return {souls:0,damage:0,vitality:0};}
   }
 
-  private saveMeta(){window.localStorage.setItem('tod-meta',JSON.stringify(this.meta));}
+  private saveMeta(){window.localStorage.setItem('tod-meta',JSON.stringify(this.meta));queueCloudSave();}
 
   private upgradeMeta(kind:string){
     const cost=kind==='damage'?30+this.meta.damage*25:30+this.meta.vitality*25;
