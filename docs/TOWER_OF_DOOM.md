@@ -14,18 +14,19 @@ A mobile-first single-player 2D Dark Fantasy roguelite for eventual Telegram Min
 ## Progression rules
 - Character levels and permanent stat growth persist during a run.
 - Loot is granted on floor clear.
+- A validated local checkpoint is written after a successful floor clear; resuming starts at the next floor with the saved character progression, inventory and equipment.
 - Rare artifacts have effects intended to create distinct builds.
 - Death ends the current run but the player can restart immediately.
 - Floor guardians appear every fifth floor.
 
 ## Production roadmap
-The current branch establishes the playable client-side loop. Production hardening still requires:
+The current branch establishes the playable client-side loop, boss milestones, elite affixes, equipment sets, boss relics, permanent soul upgrades and local floor-clear checkpoints. Production hardening still requires:
 - Server-authoritative run events and anti-cheat validation.
 - Persistent profiles, inventory and leaderboards.
 - Secure account identity and Telegram initData verification.
 - Verified Telegram Stars invoice/payment/refund handling.
 - Automated balance simulations and device-level QA.
-- More authored enemy animations, boss phases, room generation and additional loot content.
+- More authored enemy animations, additional boss-specific phase patterns, room layouts and expanded loot content.
 
 ## Important implementation boundary
 Local browser state and client-generated results are prototype conveniences only. Never use client-submitted gold, item rolls, leaderboard scores or payment state as trusted production data.
