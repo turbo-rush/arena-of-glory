@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { HERO_CLASSES, BOSSES, monsterForFloor, bossForFloor, rollLoot, type HeroId, type HeroClass, type MonsterDef, type LootItem } from './towerContent';
-import { loadCloudSave, queueCloudSave } from './cloudSave';
+import { loadCloudSave, queueCloudSave, isLocalCloudSaveNewer } from './cloudSave';
 
 interface EnemyState {
   sprite: Phaser.Physics.Arcade.Sprite;
@@ -968,25 +968,26 @@ export default class TowerScene extends Phaser.Scene {
         const remoteRun=remote.tower_run;
         const localFloor=typeof localRun?.floor==='number'?localRun.floor:0;
         const remoteFloor=typeof remoteRun?.floor==='number'?remoteRun.floor:0;
-        if(remoteRun&&remoteFloor>localFloor){
-          window.localStorage.setItem('tod-run',JSON.stringify(remoteRun));
-        }else if(!localRun&&remoteRun){
-          window.localStorage.setItem('tod-run',JSON.stringify(remoteRun));
+        const preferLocal=isLocalCloudSaveNewer(remote.updated_at)||(!window.localStorage.getItem('tod-local-updated-at')&&localFloor>remoteFloor);
+        if(!preferLocal){
+          if(remoteRun)window.localStorage.setItem('tod-run',JSON.stringify(remoteRun));
+          else window.localStorage.removeItem('tod-run');
         }
 
         const localMeta=parseLocal('tod-meta')||{};
         const remoteMeta=remote.meta||{};
+        const selectedMeta=preferLocal?localMeta:remoteMeta;
         const mergedMeta={
-          souls:Math.max(Number(localMeta.souls)||0,Number(remoteMeta.souls)||0),
-          damage:Math.max(Number(localMeta.damage)||0,Number(remoteMeta.damage)||0),
-          vitality:Math.max(Number(localMeta.vitality)||0,Number(remoteMeta.vitality)||0)
+          souls:Math.max(0,Number(selectedMeta.souls)||0),
+          damage:Math.max(0,Number(selectedMeta.damage)||0),
+          vitality:Math.max(0,Number(selectedMeta.vitality)||0)
         };
         window.localStorage.setItem('tod-meta',JSON.stringify(mergedMeta));
 
-        if(!window.localStorage.getItem('tod-selected-hero')&&typeof remote.profile?.selectedHero==='string'&&HERO_CLASSES.some(hero=>hero.id===remote.profile?.selectedHero)){
+        if((!preferLocal||!window.localStorage.getItem('tod-selected-hero'))&&typeof remote.profile?.selectedHero==='string'&&HERO_CLASSES.some(hero=>hero.id===remote.profile?.selectedHero)){
           window.localStorage.setItem('tod-selected-hero',remote.profile.selectedHero);
         }
-        if((!window.localStorage.getItem('tod-profile-name')||window.localStorage.getItem('tod-profile-name')==='Путник')&&typeof remote.profile?.profileName==='string'){
+        if((!preferLocal||!window.localStorage.getItem('tod-profile-name')||window.localStorage.getItem('tod-profile-name')==='Путник')&&typeof remote.profile?.profileName==='string'){
           window.localStorage.setItem('tod-profile-name',remote.profile.profileName);
         }
         const localBest=Number(window.localStorage.getItem('tod-best')||0);
