@@ -75,6 +75,7 @@ function App() {
   const hpPercent=Math.max(0,hud.hp/hud.maxHp*100);
   const xpPercent=Math.max(0,hud.xp/hud.xpNext*100);
   const hero=HERO_CLASSES.find(h=>h.id===hud.heroId)??HERO_CLASSES[1];
+  const equippedItems=hud.inventory.filter(item=>hud.equipped.includes(item.id));
   const moveStart=(event:React.PointerEvent<HTMLDivElement>)=>{
     event.currentTarget.setPointerCapture(event.pointerId);
     updateStick(event);
@@ -128,7 +129,7 @@ function App() {
         <div className="arena-topline"><span><i className="live-dot"></i> {started?'ИСПЫТАНИЕ АКТИВНО':'АРЕНА ОЖИДАЕТ ГЕРОЯ'}</span><span>{hud.boss?'⚠ БОСС ЭТАЖА':(started?hud.remaining+' ПРОТИВНИКОВ':'ПЕРВЫЙ ЭТАЖ')}</span></div>
         <div className="arena-frame"><div ref={mountRef} className="game-mount"></div>
           {!started&&<div className="arena-overlay"><div className="rune">✦</div><div className="overlay-kicker">THE TOWER REMEMBERS</div><h2>ПРИМИ СВОЮ СУДЬБУ</h2><p>Выбери героя и начни восхождение.<br/>Башня не прощает ошибок.</p><button className="primary-button" onClick={()=>setShowClasses(true)}>ВЫБРАТЬ ГЕРОЯ <span>↗</span></button></div>}
-          {hud.cleared&&<div className="battle-result"><div className="result-mark">✦</div><span>ЭТАЖ {hud.floor} ЗАЧИЩЕН</span><h2>ТЫ ВЫЖИЛ</h2><p>Награда добавлена в инвентарь. Следующий этаж будет опаснее.</p><button className="primary-button" onClick={()=>{setReward(null);emit('tower:next-floor');}}>ПОДНЯТЬСЯ ВЫШЕ <span>↗</span></button></div>}
+          {hud.cleared&&<div className="battle-result"><div className="result-mark">✦</div><span>ЭТАЖ {hud.floor} ЗАЧИЩЕН</span><h2>ПЕРЕДЫШКА ПЕРЕД СЛЕДУЮЩИМ ЭТАЖОМ</h2><div className="floor-breakdown"><div className="floor-hero"><HeroSprite hero={hero}/><div><b>{hero.name}</b><small>{hero.title}</small><small>УРОВЕНЬ {hud.level} · HP {Math.ceil(hud.hp)}/{hud.maxHp}</small></div></div><div className="floor-gear"><b>ЭКИПИРОВКА</b>{equippedItems.length?equippedItems.map(item=><span key={item.id} style={{color:item.color}}>{item.icon} {item.name}</span>):<small>Пока ничего не надето</small>}</div></div><p>Мир остановлен. Изучи добычу, сравни предметы и подготовь героя к следующему испытанию.</p><div className="floor-actions"><button className="secondary-button" onClick={()=>setMenu('inventory')}>ПЕРСОНАЖ И ИНВЕНТАРЬ</button><button className="primary-button" onClick={()=>{setMenu('none');setReward(null);emit('tower:next-floor');}}>ПОДНЯТЬСЯ ВЫШЕ <span>↗</span></button></div></div>}
           {hud.gameOver&&<div className="battle-result defeat"><div className="result-mark">☠</div><span>ВОСХОЖДЕНИЕ ОКОНЧЕНО</span><h2>ТЫ ПАЛ</h2><p>Башня забрала ещё одну душу. Попробуй другую тактику.</p><button className="primary-button" onClick={()=>{emit('tower:restart');setReward(null);}}>ПОПРОБОВАТЬ СНОВА <span>↻</span></button></div>}
           {hud.boss&&!hud.cleared&&started&&<div className="boss-warning">⚠ ПРИСУТСТВУЕТ ХРАНИТЕЛЬ ЭТАЖА</div>}
         </div>

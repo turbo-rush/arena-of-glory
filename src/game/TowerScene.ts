@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { HERO_CLASSES, BOSSES, monsterForFloor, bossForFloor, rollLoot, rollBossLoot, type HeroId, type HeroClass, type MonsterDef, type LootItem } from './towerContent';
+import { HERO_CLASSES, BOSSES, monsterForFloor, bossForFloor, rollLoot, type HeroId, type HeroClass, type MonsterDef, type LootItem } from './towerContent';
 
 interface EnemyState {
   sprite: Phaser.Physics.Arcade.Sprite;
@@ -296,7 +296,7 @@ export default class TowerScene extends Phaser.Scene {
     (this.player.body as Phaser.Physics.Arcade.Body).setSize(20,26).setOffset(6,13);
     this.physics.add.collider(this.player,this.wallGroup);
     this.spawnFloorObjects();
-    const count=this.bossFloor?1:Math.min(4+Math.floor((this.floor-1)/2),10);
+    const count=this.bossFloor?1:Math.min(14,4+Math.floor((this.floor-1)/2)+Math.floor(this.floor/6));
     for(let i=0;i<count;i++){
       const def=this.bossFloor?bossForFloor(this.floor):monsterForFloor(this.floor,i);
       this.spawnEnemy(def,i);
@@ -440,7 +440,7 @@ export default class TowerScene extends Phaser.Scene {
       const affix=affixes[Phaser.Math.Between(0,affixes.length-1)];
       def={...def,elite:true,affix:affix.name,name:affix.name+' '+def.name,hp:Math.round(def.hp*affix.hp),damage:Math.round(def.damage*affix.damage),speed:Math.round(def.speed*affix.speed)};
     }
-    const scale=1+(this.floor-1)*0.115;
+    const scale=1+(this.floor-1)*0.13+Math.floor((this.floor-1)/5)*0.08;
     let x=480,y=100,attempts=0,valid=false;
     do{
       x=Phaser.Math.Between(100,860);y=Phaser.Math.Between(80,520);attempts++;
@@ -497,19 +497,19 @@ export default class TowerScene extends Phaser.Scene {
       if(enemy.def.boss&&enemy.phase===1&&enemy.hp<=enemy.maxHp*0.55){enemy.phase=2;enemy.sprite.setTint(0xff6680);enemy.nextAttack=now+350;enemy.specialReadyAt=now+900;}
       const phaseSpeed=enemy.phase===2?1.48:1;
       const phaseDamage=enemy.phase===2?1.35:1;
-      if(ranged&&dist<210){eb.setVelocity(0,0);} else if(dist>enemy.def.range+8){const steer=this.enemySteering(enemy.sprite.x,enemy.sprite.y,this.player.x,this.player.y);let separationX=0,separationY=0;for(const other of this.enemies){if(other===enemy||!other.sprite.active)continue;const sx=enemy.sprite.x-other.sprite.x,sy=enemy.sprite.y-other.sprite.y,spacing=Math.hypot(sx,sy)||1;if(spacing<54){const force=(54-spacing)/54;separationX+=sx/spacing*force;separationY+=sy/spacing*force;}}const moveX=steer.x+separationX*0.95,moveY=steer.y+separationY*0.95,moveLength=Math.hypot(moveX,moveY)||1;const speed=enemy.def.speed*phaseSpeed*(1+(this.floor-1)*0.012);eb.setVelocity(moveX/moveLength*speed,moveY/moveLength*speed);} else eb.setVelocity(0,0);
+      if(ranged&&dist<210){eb.setVelocity(0,0);} else if(dist>enemy.def.range+8){const steer=this.enemySteering(enemy.sprite.x,enemy.sprite.y,this.player.x,this.player.y);let separationX=0,separationY=0;for(const other of this.enemies){if(other===enemy||!other.sprite.active)continue;const sx=enemy.sprite.x-other.sprite.x,sy=enemy.sprite.y-other.sprite.y,spacing=Math.hypot(sx,sy)||1;if(spacing<54){const force=(54-spacing)/54;separationX+=sx/spacing*force;separationY+=sy/spacing*force;}}const moveX=steer.x+separationX*0.95,moveY=steer.y+separationY*0.95,moveLength=Math.hypot(moveX,moveY)||1;const speed=enemy.def.speed*phaseSpeed*(1+(this.floor-1)*0.018+Math.floor((this.floor-1)/5)*0.025);eb.setVelocity(moveX/moveLength*speed,moveY/moveLength*speed);} else eb.setVelocity(0,0);
       const barY=enemy.sprite.y-(enemy.def.boss?43:enemy.def.elite?29:25);
       enemy.healthBg.setPosition(enemy.sprite.x,barY);
       enemy.healthFill.setPosition(enemy.sprite.x-enemy.healthBarWidth/2+1,barY);
       enemy.healthFill.setDisplaySize(Math.max(1,(enemy.healthBarWidth-2)*Math.max(0,enemy.hp/enemy.maxHp)),3);
       if(now>=enemy.nextAttack&&dist<=(ranged?270:enemy.def.range+16)){
         enemy.nextAttack=now+(ranged?1700:1450)/(enemy.phase===2?1.25:1);
-        if(ranged){this.fireProjectile(enemy.sprite.x,enemy.sprite.y,this.player.x,this.player.y,enemy.def.damage*phaseDamage*(1+(this.floor-1)*0.1));}
+        if(ranged){this.fireProjectile(enemy.sprite.x,enemy.sprite.y,this.player.x,this.player.y,enemy.def.damage*phaseDamage*(1+(this.floor-1)*0.085+Math.floor((this.floor-1)/5)*0.04));}
         else {
           const markX=this.player.x,markY=this.player.y;
           const warning=this.add.circle(markX,markY,30,0xd66b63,0.12).setStrokeStyle(2,0xe68c78,0.7).setDepth(6);
           this.tweens.add({targets:warning,scale:1.35,alpha:0.3,duration:440});
-          this.time.delayedCall(480,()=>{if(enemy.sprite.active&&this.player?.active&&Phaser.Math.Distance.Between(this.player.x,this.player.y,markX,markY)<38)this.takeDamage(enemy.def.damage*phaseDamage*(1+(this.floor-1)*0.1));warning.destroy();});
+          this.time.delayedCall(480,()=>{if(enemy.sprite.active&&this.player?.active&&Phaser.Math.Distance.Between(this.player.x,this.player.y,markX,markY)<38)this.takeDamage(enemy.def.damage*phaseDamage*(1+(this.floor-1)*0.085+Math.floor((this.floor-1)/5)*0.04));warning.destroy();});
         }
       }
       if(enemy.def.elite&&enemy.def.affix==='Закалённый'&&now>=enemy.eliteReadyAt){
@@ -628,16 +628,57 @@ export default class TowerScene extends Phaser.Scene {
 
   private performAttack(){
     if(!this.player||this.cleared||this.gameOver||this.time.now<this.attackReadyAt)return;
-    this.attackReadyAt=this.time.now+(this.heroId==='swordsman'?330:520);
+    this.attackReadyAt=this.time.now+(this.heroId==='swordsman'||this.heroId==='mercenary'?330:520);
     const range=this.heroDef.range+25;
     const target=this.enemies.filter(e=>e.sprite.active).sort((a,b)=>Phaser.Math.Distance.Between(this.player.x,this.player.y,a.sprite.x,a.sprite.y)-Phaser.Math.Distance.Between(this.player.x,this.player.y,b.sprite.x,b.sprite.y))[0];
     if(!target||Phaser.Math.Distance.Between(this.player.x,this.player.y,target.sprite.x,target.sprite.y)>range){
       this.showSlash(this.player.x+18,this.player.y,0x8994a6);return;
     }
+    const angle=Math.atan2(target.sprite.y-this.player.y,target.sprite.x-this.player.x);
     const crit=Math.random()<Math.min(0.55,(this.heroId==='mercenary'?0.18:0.08)+this.critBonus);
     const damage=(this.heroDef.damage+this.damageBonus)*(crit?1.8:1);
+    this.showClassAttack(target,angle,crit);
     this.hitEnemy(target,damage,crit);
-    if(this.heroId==='archer') this.showSlash(target.sprite.x,target.sprite.y,0x9be4a8);
+  }
+
+  private showClassAttack(target:EnemyState,angle:number,crit:boolean){
+    const px=this.player.x,py=this.player.y;
+    const color=crit?0xffd36b:Phaser.Display.Color.HexStringToColor(this.heroDef.accent).color;
+    if(this.heroId==='archer'){
+      const arrow=this.add.graphics().setDepth(19);
+      arrow.lineStyle(3,color,1);arrow.lineBetween(-17,0,14,0);
+      arrow.lineBetween(14,0,5,-7);arrow.lineBetween(14,0,5,7);
+      arrow.setPosition(px,py).setRotation(angle);
+      this.tweens.add({targets:arrow,x:target.sprite.x,y:target.sprite.y,duration:170,ease:'Quad.easeOut',onComplete:()=>arrow.destroy()});
+      return;
+    }
+    if(this.heroId==='mage'){
+      const glow=this.add.circle(px,py,12,0x9b75ff,0.22).setDepth(17);
+      const orb=this.add.circle(px,py,6,0xe0caff,1).setStrokeStyle(2,0xa98bff,1).setDepth(18);
+      this.tweens.add({targets:[orb,glow],x:target.sprite.x,y:target.sprite.y,duration:210,ease:'Quad.easeIn',onComplete:()=>{
+        orb.destroy();glow.destroy();
+        const burst=this.add.circle(target.sprite.x,target.sprite.y,9,0xc3a5ff,0.7).setDepth(23);
+        this.tweens.add({targets:burst,scale:2.8,alpha:0,duration:190,onComplete:()=>burst.destroy()});
+      }});
+      return;
+    }
+    const degrees=Phaser.Math.RadToDeg(angle);
+    const radius=this.heroId==='barbarian'?65:this.heroId==='knight'?43:48;
+    const spread=this.heroId==='barbarian'?92:this.heroId==='knight'?55:65;
+    const slash=this.add.arc(px,py,radius,degrees-spread,degrees+spread,false,color,0.14).setStrokeStyle(this.heroId==='barbarian'?8:5,color,0.95).setDepth(21);
+    this.tweens.add({targets:slash,alpha:0,scaleX:1.28,scaleY:1.18,duration:this.heroId==='mercenary'?120:185,onComplete:()=>slash.destroy()});
+    if(this.heroId==='swordsman'||this.heroId==='mercenary'){
+      const second=this.add.arc(px,py,radius-10,degrees-spread+18,degrees+spread+18,false,color,0.08).setStrokeStyle(2,color,0.8).setDepth(20);
+      this.tweens.add({targets:second,alpha:0,scaleX:1.4,duration:150,onComplete:()=>second.destroy()});
+    }
+    if(this.heroId==='knight'){
+      const guard=this.add.circle(px+Math.cos(angle)*18,py+Math.sin(angle)*18,18,0x9fdcff,0.12).setStrokeStyle(3,0xc3e6f4,0.85).setDepth(19);
+      this.tweens.add({targets:guard,alpha:0,scale:1.5,duration:180,onComplete:()=>guard.destroy()});
+    }
+    if(this.heroId==='barbarian'){
+      const impact=this.add.circle(target.sprite.x,target.sprite.y,12,0xff9b68,0.45).setDepth(22);
+      this.tweens.add({targets:impact,scale:2.5,alpha:0,duration:230,onComplete:()=>impact.destroy()});
+    }
   }
 
   private hitEnemy(enemy:EnemyState,damage:number,crit=false){
@@ -836,10 +877,6 @@ export default class TowerScene extends Phaser.Scene {
     // Boss floors guarantee at least a rare reward, so milestone victories feel meaningful.
     const reward=rollLoot(this.floor,this.bossFloor?'Редкий':undefined);
     this.inventory.push(reward);
-    if(this.bossFloor){
-      const bossRelic=rollBossLoot(bossForFloor(this.floor).id);
-      this.inventory.push(bossRelic);
-    }
     if(this.secretTrialActive){
       const secretReward=rollLoot(this.floor+8);
       this.inventory.push(secretReward);

@@ -107,7 +107,7 @@ export function rollLoot(floor: number, minimumRarity?: Rarity): LootItem {
   const boost = Math.min(12, Math.floor(floor / 8));
   const rarityOrder: Rarity[] = ['Обычный','Необычный','Редкий','Эпический','Легендарный','Мифический'];
   const minimumIndex = minimumRarity ? rarityOrder.indexOf(minimumRarity) : 0;
-  const eligibleLoot = LOOT.filter(item => rarityOrder.indexOf(item.rarity) >= minimumIndex);
+  const eligibleLoot = LOOT.filter(item => item.kind !== 'artifact' && rarityOrder.indexOf(item.rarity) >= minimumIndex);
   const weighted = eligibleLoot.map(item => {
     const base = rarityWeight[item.rarity];
     const high = ['Эпический','Легендарный','Мифический'].includes(item.rarity);

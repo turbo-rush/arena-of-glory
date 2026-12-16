@@ -26,3 +26,18 @@
 /* Item enhancement controls */
 .item-actions{margin-left:auto;display:flex;flex-direction:column;gap:6px;flex:none}.item-actions button{margin:0;white-space:nowrap}.item-actions button+button{border-color:#8a704d;color:#e5bd7c}.item-actions button:disabled{opacity:.35;cursor:not-allowed}
 @media(max-width:520px){.inventory-item{align-items:flex-start;flex-wrap:wrap}.item-actions{width:100%;margin-left:51px;flex-direction:row;flex-wrap:wrap}.item-actions button{flex:1;min-width:105px}}
+
+
+/* Inter-floor character and equipment briefing */
+.floor-breakdown{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(560px,92%);margin:12px auto 10px;text-align:left}
+.floor-hero,.floor-gear{min-height:92px;background:#141d29;border:1px solid #394554;padding:10px;display:flex;align-items:center;gap:10px}
+.floor-hero .hero-sprite{height:74px;max-width:58px}
+.floor-hero b,.floor-hero small,.floor-gear b,.floor-gear span,.floor-gear small{display:block}
+.floor-hero b{color:#ead9bd;font-size:13px}
+.floor-hero small{color:#a5afbb;font:8px 'DM Mono',monospace;margin-top:5px}
+.floor-gear{display:block}
+.floor-gear b{font:8px 'DM Mono',monospace;letter-spacing:1px;color:#c5a16c;margin-bottom:7px}
+.floor-gear span,.floor-gear small{font-size:9px;line-height:1.5;color:#aab4c1}
+.floor-actions{display:flex;justify-content:center;gap:9px;flex-wrap:wrap}
+.secondary-button{background:#202a38;border:1px solid #596575;color:#e5d4b8;padding:11px 14px;font:700 9px 'DM Mono',monospace;letter-spacing:.6px;cursor:pointer}
+@media(max-width:520px){.floor-breakdown{grid-template-columns:1fr;width:94%;gap:7px}.floor-hero,.floor-gear{min-height:70px;padding:7px}.floor-hero .hero-sprite{height:60px}.floor-actions{width:94%;margin:auto}.floor-actions button{flex:1;padding:9px 7px;font-size:8px}.battle-result{overflow:auto;padding:12px 0}}
