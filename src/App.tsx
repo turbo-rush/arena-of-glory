@@ -6,7 +6,7 @@ import { HERO_CLASSES, MONSTERS, BOSSES, type HeroClass, type HeroId, type LootI
 const initialHud: TowerHud = {
   floor:1,floorName:'ЗАБЫТЫЕ КАТАКОМБЫ',floorSub:'Там, где кости помнят имена',
   hp:100,maxHp:100,xp:0,xpNext:100,level:1,gold:0,kills:0,remaining:4,continueAvailable:false,
-  heroId:'knight',inventory:[],equipped:[],cleared:false,gameOver:false,boss:false,abilityReady:true,souls:0,metaDamage:0,metaVitality:0
+  heroId:'knight',inventory:[],equipped:[],cleared:false,gameOver:false,boss:false,abilityReady:true,souls:0,metaDamage:0,metaVitality:0,dungeonMode:false,dungeonRoom:0,dungeonRooms:0,dungeonTier:'green',dungeonComplete:false
 };
 
 function HeroSprite({hero,className=''}:{hero:HeroClass;className?:string}) {
