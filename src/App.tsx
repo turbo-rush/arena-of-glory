@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import Phaser from 'phaser';
-import TowerScene, { type TowerHud } from './game/TowerScene';
+import type Phaser from 'phaser';
+import type { TowerHud } from './game/TowerScene';
 import { HERO_CLASSES, MONSTERS, BOSSES, type HeroClass, type HeroId, type LootItem } from './game/towerContent';
 
 const initialHud: TowerHud = {
@@ -41,27 +41,36 @@ function App() {
   const [reward,setReward]=useState<LootItem|null>(null);
   const [joystick,setJoystick]=useState({x:0,y:0});
   const [menu,setMenu]=useState<'none'|'inventory'|'bestiary'|'leaderboard'|'forge'>('none');
+  const [gameReady,setGameReady]=useState(false);
+  const [gameLoadError,setGameLoadError]=useState(false);
 
   useEffect(()=>{
     if(!mountRef.current)return;
-    const game=new Phaser.Game({
-      type:Phaser.AUTO,parent:mountRef.current,width:960,height:600,
-      backgroundColor:'#111722',pixelArt:true,antialias:false,
-      scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},
-      physics:{default:'arcade',arcade:{debug:false}},
-      render:{roundPixels:true,antialias:false},
-      scene:[TowerScene]
-    });
-    gameRef.current=game;
+    let disposed=false;
+    let game:Phaser.Game|null=null;
     const onHud=(next:TowerHud)=>{setHud(next);if(next.cleared){const best=Number(window.localStorage.getItem('tod-best')||0);if(next.floor>best)window.localStorage.setItem('tod-best',String(next.floor));}};
     const onReward=(payload:{reward?:LootItem})=>{if(payload.reward)setReward(payload.reward);};
-    game.events.on('tower:hud',onHud);
-    game.events.on('tower:reward',onReward);
-    return ()=>{game.events.off('tower:hud',onHud);game.events.off('tower:reward',onReward);game.destroy(true);gameRef.current=null;};
+    void Promise.all([import('phaser'),import('./game/TowerScene')]).then(([phaserModule,sceneModule])=>{
+      if(disposed||!mountRef.current)return;
+      const PhaserRuntime=phaserModule.default;
+      game=new PhaserRuntime.Game({
+        type:PhaserRuntime.AUTO,parent:mountRef.current,width:960,height:600,
+        backgroundColor:'#111722',pixelArt:true,antialias:false,
+        scale:{mode:PhaserRuntime.Scale.FIT,autoCenter:PhaserRuntime.Scale.CENTER_BOTH},
+        physics:{default:'arcade',arcade:{debug:false}},
+        render:{roundPixels:true,antialias:false},
+        scene:[sceneModule.default]
+      });
+      gameRef.current=game;
+      game.events.on('tower:hud',onHud);
+      game.events.on('tower:reward',onReward);
+      setGameReady(true);
+    }).catch(()=>{if(!disposed)setGameLoadError(true);});
+    return ()=>{disposed=true;if(game){game.events.off('tower:hud',onHud);game.events.off('tower:reward',onReward);game.destroy(true);}gameRef.current=null;};
   },[]);
 
   const emit=(event:string,payload?:unknown)=>gameRef.current?.events.emit(event,payload);
-  const startRun=()=>{setStarted(true);setShowClasses(false);setReward(null);emit('tower:start',selectedHero);};
+  const startRun=()=>{if(!gameReady)return;setStarted(true);setShowClasses(false);setReward(null);emit('tower:start',selectedHero);};
   const chooseHero=(id:HeroId)=>{setSelectedHero(id);};
   const hpPercent=Math.max(0,hud.hp/hud.maxHp*100);
   const xpPercent=Math.max(0,hud.xp/hud.xpNext*100);
@@ -139,7 +148,7 @@ function App() {
       </aside>
     </section>
 
-    {showClasses&&<div className="modal-backdrop"><div className="class-modal"><div className="modal-eyebrow">ВЫБОР ПУТИ · ШЕСТЬ СУДЕБ</div><h2>КТО ВОЙДЁТ В БАШНЮ?</h2><p className="modal-copy">Выбери класс. Изменить решение во время восхождения нельзя.</p><div className="class-grid">{HERO_CLASSES.map(h=><button key={h.id} className={'class-card '+(selectedHero===h.id?'active':'')} onClick={()=>chooseHero(h.id)} style={{'--hero-color':h.color,'--hero-accent':h.accent} as React.CSSProperties}><div className={'class-art '+h.id}><HeroSprite hero={h}/></div><div className="class-info"><b>{h.name}</b><small>{h.role}</small><p>{h.description}</p><div className="class-bars"><i><span style={{width:(h.hp/160*100)+'%'}}></span></i><i><span style={{width:(h.damage/30*100)+'%'}}></span></i><i><span style={{width:(h.speed/220*100)+'%'}}></span></i></div></div><div className="class-select-mark">{selectedHero===h.id?'✓':'+'}</div></button>)}</div><div className="modal-bottom"><span>✦ ТВОЙ ВЫБОР ОПРЕДЕЛИТ СТИЛЬ БОЯ</span>{hud.continueAvailable&&<button className="text-button" onClick={()=>{setStarted(true);setShowClasses(false);setReward(null);emit('tower:continue');}}>ПРОДОЛЖИТЬ ВОСХОЖДЕНИЕ ↗</button>}<button className="primary-button" onClick={startRun}>НОВОЕ ВОСХОЖДЕНИЕ <span>↗</span></button></div></div></div>}
+    {showClasses&&<div className="modal-backdrop"><div className="class-modal"><div className="modal-eyebrow">ВЫБОР ПУТИ · ШЕСТЬ СУДЕБ</div><h2>КТО ВОЙДЁТ В БАШНЮ?</h2><p className="modal-copy">Выбери класс. Изменить решение во время восхождения нельзя.</p>{gameLoadError&&<p className="modal-copy">Не удалось загрузить игровой движок. Обнови страницу и попробуй снова.</p>}<div className="class-grid">{HERO_CLASSES.map(h=><button key={h.id} className={'class-card '+(selectedHero===h.id?'active':'')} onClick={()=>chooseHero(h.id)} style={{'--hero-color':h.color,'--hero-accent':h.accent} as React.CSSProperties}><div className={'class-art '+h.id}><HeroSprite hero={h}/></div><div className="class-info"><b>{h.name}</b><small>{h.role}</small><p>{h.description}</p><div className="class-bars"><i><span style={{width:(h.hp/160*100)+'%'}}></span></i><i><span style={{width:(h.damage/30*100)+'%'}}></span></i><i><span style={{width:(h.speed/220*100)+'%'}}></span></i></div></div><div className="class-select-mark">{selectedHero===h.id?'✓':'+'}</div></button>)}</div><div className="modal-bottom"><span>✦ ТВОЙ ВЫБОР ОПРЕДЕЛИТ СТИЛЬ БОЯ</span>{hud.continueAvailable&&<button className="text-button" disabled={!gameReady} onClick={()=>{setStarted(true);setShowClasses(false);setReward(null);emit('tower:continue');}}>ПРОДОЛЖИТЬ ВОСХОЖДЕНИЕ ↗</button>}<button className="primary-button" disabled={!gameReady} onClick={startRun}>{gameReady?'НОВОЕ ВОСХОЖДЕНИЕ':gameLoadError?'ОШИБКА ЗАГРУЗКИ':'ЗАГРУЗКА АРЕНЫ…'} <span>{gameReady?'↗':'·'}</span></button></div></div></div>}
 
     {menu!=='none'&&<div className="side-modal"><div className="side-modal-head"><div><span className="eyebrow">ХРАНИЛИЩЕ БАШНИ</span><h2>{menu==='inventory'?'ИНВЕНТАРЬ':menu==='bestiary'?'БЕСТИАРИЙ':menu==='forge'?'КУЗНИЦА ДУШ':'ТАБЛИЦА РЕКОРДОВ'}</h2></div><button onClick={()=>setMenu('none')}>×</button></div>{menu==='inventory'?<div className="inventory-list">{(['graveguard','stormhunt','voidfang'] as const).map(setId=>{const pieces=hud.inventory.filter(item=>item.setId===setId);if(!pieces.length)return null;const equippedCount=new Set(pieces.filter(item=>hud.equipped.includes(item.id)).map(item=>item.setPieceId??item.id)).size;const setName=pieces[0].setName??'Комплект';const bonus=setId==='graveguard'?'+30 HP за 2 предмета · +18 HP за 3':setId==='stormhunt'?'+10 урона за 2 · +10% крит. за 3':'+8% крит. за 2 · +15 урона за 3';return <div className="inventory-item set-progress" key={setId}><span className="item-icon">✧</span><div><b>{setName} · {equippedCount}/3</b><small>ПРОГРЕСС КОМПЛЕКТА</small><p>{bonus}</p><div className="set-pieces">{[0,1,2].map(n=><i key={n} className={n<equippedCount?'filled':''}></i>)}</div></div></div>;})}{hud.inventory.length?hud.inventory.map(item=><div className="inventory-item" key={item.id}><span className="item-icon" style={{color:item.color}}>{item.icon}</span><div><b>{item.name}{(item.upgradeLevel??0)>0?' +'+item.upgradeLevel:''}</b><small>{item.rarity} · {item.kind==='weapon'?'ОРУЖИЕ':item.kind==='armor'?'БРОНЯ':item.kind==='potion'?'ЗЕЛЬЕ':'АРТЕФАКТ'} · СИЛА {item.power}</small><p>{item.description}</p></div><div className="item-actions"><button onClick={()=>useItem(item)}>{item.kind==='potion'?'ИСПОЛЬЗОВАТЬ':hud.equipped.includes(item.id)?'ЭКИПИРОВАНО':'ЭКИПИРОВАТЬ'}</button>{item.kind!=='potion'&&<button disabled={!hud.cleared||(item.upgradeLevel??0)>=5||hud.gold<100+(item.upgradeLevel??0)*80} onClick={()=>emit('tower:upgrade-item',item.id)}>УСИЛИТЬ · {100+(item.upgradeLevel??0)*80}</button>}</div></div>):<p className="empty-state">Пока пусто. Очисти первый этаж, чтобы получить первую награду.</p>}</div>:menu==='bestiary'?<div className="inventory-list">{[...MONSTERS,...BOSSES].map(enemy=><div className="inventory-item" key={enemy.id}><span className="item-icon monster-icon">{enemy.boss?'♛':enemy.ranged?'✦':'☠'}</span><div><b>{enemy.name}</b><small>{enemy.boss?'БОСС':enemy.ranged?'ДАЛЬНИЙ БОЙ':'МОНСТР'} · {enemy.hp} HP</small><p>Урон: {enemy.damage} · Скорость: {enemy.speed} · Опыт: {enemy.xp}{enemy.ranged?' · Атакует на расстоянии.':''}</p></div></div>)}</div>:menu==='forge'?<div className="forge-list"><div className="forge-balance"><span>✧</span><div><small>ДОСТУПНО ДУШ</small><b>{hud.souls}</b></div></div><div className="forge-upgrade"><div className="forge-icon">⚔</div><div><b>ЗАКАЛКА КЛИНКА</b><small>Постоянно увеличивает урон на +1.</small><em>УРОВЕНЬ {hud.metaDamage}</em></div><button disabled={hud.souls<30+hud.metaDamage*25} onClick={()=>emit('tower:meta-upgrade','damage')}>УЛУЧШИТЬ · {30+hud.metaDamage*25}</button></div><div className="forge-upgrade"><div className="forge-icon">♥</div><div><b>КРЕПОСТЬ ДУШИ</b><small>Постоянно увеличивает здоровье на +12.</small><em>УРОВЕНЬ {hud.metaVitality}</em></div><button disabled={hud.souls<30+hud.metaVitality*25} onClick={()=>emit('tower:meta-upgrade','vitality')}>УЛУЧШИТЬ · {30+hud.metaVitality*25}</button></div><p className="empty-state">Души сохраняются после поражения. Улучшения действуют во всех следующих восхождениях.</p></div>:<div className="leaderboard-list"><div className="leaderboard-row"><b>01</b><span>Ты — Путник</span><strong>{started?hud.floor:'—'} этаж</strong></div><p className="empty-state">Глобальный рейтинг появится после подключения серверных профилей. Локальный рекорд сохраняется на этом устройстве.</p></div>}</div>}
 
