@@ -106,6 +106,7 @@ export default class TowerScene extends Phaser.Scene {
   private lastVowReady = true;
   private inventory: LootItem[] = [];
   private equipped: string[] = [];
+  private setBonusTiers: Record<string,number> = {};
   private attackReadyAt = 0;
   private abilityReadyAt = 0;
   private dodgeReadyAt = 0;
@@ -246,7 +247,7 @@ export default class TowerScene extends Phaser.Scene {
     this.heroDef=HERO_CLASSES.find(h=>h.id===id) ?? HERO_CLASSES[1];
     this.meta=this.loadMeta();this.deathRewarded=false;
     this.floor=1;this.level=1;this.xp=0;this.xpNext=100;this.gold=0;this.kills=0;
-    this.damageBonus=this.meta.damage;this.hpBonus=this.meta.vitality*12;this.critBonus=0;this.attackCount=0;this.lastVowReady=true;this.inventory=[];this.equipped=[];
+    this.damageBonus=this.meta.damage;this.hpBonus=this.meta.vitality*12;this.critBonus=0;this.attackCount=0;this.lastVowReady=true;this.inventory=[];this.equipped=[];this.setBonusTiers={};
     this.maxHp=this.heroDef.hp+this.hpBonus;this.hp=this.maxHp;this.cleared=false;this.gameOver=false;
     this.abilityReadyAt=0;this.dodgeReadyAt=0;this.shieldUntil=0;
     this.spawnFloor();this.emitHud(true);
@@ -689,7 +690,39 @@ export default class TowerScene extends Phaser.Scene {
       else this.damageBonus+=Math.max(1,Math.round(item.power*0.35));
     }
     if(item.id.startsWith('last-vow'))this.lastVowReady=true;
+    if(item.setId)this.applySetBonuses(item.setId);
     this.emitHud(true);
+  }
+
+  private applySetBonuses(setId:string){
+    const equippedItems=this.inventory.filter(item=>this.equipped.includes(item.id)&&item.setId===setId);
+    const count=equippedItems.length;
+    const previous=this.setBonusTiers[setId]??0;
+    const next=count>=3?3:count>=2?2:0;
+    if(next<=previous)return;
+    const tiers:Record<string,{two:()=>void;three:()=>void}>={
+      graveguard:{
+        two:()=>{this.maxHp+=30;this.hp=Math.min(this.maxHp,this.hp+30);},
+        three:()=>{this.maxHp+=18;this.hp=Math.min(this.maxHp,this.hp+18);}
+      },
+      stormhunt:{
+        two:()=>{this.damageBonus+=10;},
+        three:()=>{this.critBonus+=0.10;}
+      },
+      voidfang:{
+        two:()=>{this.critBonus+=0.08;},
+        three:()=>{this.damageBonus+=15;}
+      }
+    };
+    const bonus=tiers[setId];
+    if(!bonus)return;
+    if(previous<2&&next>=2)bonus.two();
+    if(previous<3&&next>=3)bonus.three();
+    this.setBonusTiers[setId]=next;
+    const setName=equippedItems[0]?.setName??'Комплект';
+    const message=next===3?'КОМПЛЕКТ СОБРАН: ':'БОНУС КОМПЛЕКТА: ';
+    const toast=this.add.text(480,210,message+setName,{fontFamily:'monospace',fontSize:'12px',color:'#f0d18a',fontStyle:'bold',backgroundColor:'#171b26',padding:{x:10,y:7}}).setOrigin(0.5).setDepth(65);
+    this.tweens.add({targets:toast,y:toast.y-28,alpha:0,duration:1500,onComplete:()=>toast.destroy()});
   }
 
   private takeDamage(amount:number){
