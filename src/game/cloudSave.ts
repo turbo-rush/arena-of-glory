@@ -1,0 +1,65 @@
+const SUPABASE_URL = "https://ozgjrmjcujnfpmivcqad.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_sd2LSwdVb-wpYI-5_f1NWA_ghjZNOG9";
+const SAVE_ENDPOINT = SUPABASE_URL + "/functions/v1/tower-save";
+
+type CloudSave = {
+  profile?: Record<string, unknown>;
+  tower_run?: Record<string, unknown> | null;
+  meta?: Record<string, unknown>;
+  dungeon_artifacts?: string[];
+  schema_version?: number;
+  updated_at?: string;
+};
+
+function getInitData(): string {
+  return (window as Window & { Telegram?: { WebApp?: { initData?: string } } }).Telegram?.WebApp?.initData ?? "";
+}
+
+async function requestCloud(body: Record<string, unknown>): Promise<any> {
+  const initData = getInitData();
+  if (!initData) return null;
+  const response = await fetch(SAVE_ENDPOINT, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: SUPABASE_PUBLISHABLE_KEY,
+    },
+    body: JSON.stringify({ ...body, initData }),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result?.ok) return null;
+  return result;
+}
+
+export async function loadCloudSave(): Promise<CloudSave | null> {
+  const result = await requestCloud({ action: "load" });
+  return result?.save ?? null;
+}
+
+let saveQueue: Promise<void> = Promise.resolve();
+
+export function queueCloudSave(): void {
+  if (!getInitData()) return;
+  let snapshot: Record<string, unknown>;
+  try {
+    const readJson = (key: string, fallback: unknown) => {
+      const raw = window.localStorage.getItem(key);
+      if (!raw) return fallback;
+      try { return JSON.parse(raw); } catch { return fallback; }
+    };
+    snapshot = {
+      action: "save",
+      profile: {
+        selectedHero: window.localStorage.getItem("tod-selected-hero") || "knight",
+        profileName: window.localStorage.getItem("tod-profile-name") || "Путник",
+        bestFloor: Number(window.localStorage.getItem("tod-best") || 0),
+      },
+      towerRun: readJson("tod-run", null),
+      meta: readJson("tod-meta", { souls: 0, damage: 0, vitality: 0 }),
+      dungeonArtifacts: readJson("tod-dungeon-artifacts", []),
+    };
+  } catch {
+    return;
+  }
+  saveQueue = saveQueue.then(async () => { await requestCloud(snapshot); }).catch(() => {});
+}
