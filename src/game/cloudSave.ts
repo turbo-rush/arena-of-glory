@@ -7,6 +7,7 @@ type CloudSave = {
   tower_run?: Record<string, unknown> | null;
   meta?: Record<string, unknown>;
   dungeon_artifacts?: string[];
+  dungeon_run?: Record<string, unknown> | null;
   schema_version?: number;
   updated_at?: string;
 };
@@ -97,6 +98,7 @@ export function queueCloudSave(): void {
       towerRun: readJson("tod-run", null),
       meta: readJson("tod-meta", { souls: 0, damage: 0, vitality: 0 }),
       dungeonArtifacts: readJson("tod-dungeon-artifacts", []),
+      dungeonRun: readJson("tod-dungeon-run", null),
     };
   } catch {
     return;
