@@ -379,15 +379,24 @@ export default class TowerScene extends Phaser.Scene {
     for(const offset of candidates){
       const angle=Math.atan2(desiredY,desiredX)+offset;
       const vx=Math.cos(angle),vy=Math.sin(angle);
-      const probeX=x+vx*48,probeY=y+vy*48;
-      let clearance=70;
-      for(const wall of this.obstaclePoints){
-        const distance=Phaser.Math.Distance.Between(probeX,probeY,wall.x,wall.y);
-        if(distance<clearance)clearance=distance;
-        if(clearance<20)break;
+      let minClearance=90,blocked=false,progress=0;
+      // Sample the whole short path, not just its endpoint, to avoid choosing a direction into a wall.
+      for(const step of [22,44,68]){
+        const probeX=x+vx*step,probeY=y+vy*step;
+        let clearance=90;
+        for(const wall of this.obstaclePoints){
+          const distance=Phaser.Math.Distance.Between(probeX,probeY,wall.x,wall.y);
+          if(distance<clearance)clearance=distance;
+        }
+        minClearance=Math.min(minClearance,clearance);
+        if(clearance<25)blocked=true;
+        const before=Phaser.Math.Distance.Between(x,y,targetX,targetY);
+        const after=Phaser.Math.Distance.Between(probeX,probeY,targetX,targetY);
+        progress+=(before-after)/step;
       }
       const alignment=vx*desiredX+vy*desiredY;
-      const score=alignment*2.2+Phaser.Math.Clamp((clearance-22)/48,0,1)*1.1;
+      const clearanceScore=Phaser.Math.Clamp((minClearance-24)/54,0,1);
+      const score=(blocked?-2.4:0)+alignment*1.35+progress*0.85+clearanceScore*1.25;
       if(score>bestScore){bestScore=score;bestX=vx;bestY=vy;}
     }
     return {x:bestX,y:bestY};
@@ -460,7 +469,7 @@ export default class TowerScene extends Phaser.Scene {
       if(enemy.def.boss&&enemy.phase===1&&enemy.hp<=enemy.maxHp*0.55){enemy.phase=2;enemy.sprite.setTint(0xff6680);enemy.nextAttack=now+350;enemy.specialReadyAt=now+900;}
       const phaseSpeed=enemy.phase===2?1.48:1;
       const phaseDamage=enemy.phase===2?1.35:1;
-      if(ranged&&dist<210){eb.setVelocity(0,0);} else if(dist>enemy.def.range+8){const steer=this.enemySteering(enemy.sprite.x,enemy.sprite.y,this.player.x,this.player.y);const speed=enemy.def.speed*phaseSpeed*(1+(this.floor-1)*0.012);eb.setVelocity(steer.x*speed,steer.y*speed);} else eb.setVelocity(0,0);
+      if(ranged&&dist<210){eb.setVelocity(0,0);} else if(dist>enemy.def.range+8){const steer=this.enemySteering(enemy.sprite.x,enemy.sprite.y,this.player.x,this.player.y);let separationX=0,separationY=0;for(const other of this.enemies){if(other===enemy||!other.sprite.active)continue;const sx=enemy.sprite.x-other.sprite.x,sy=enemy.sprite.y-other.sprite.y,spacing=Math.hypot(sx,sy)||1;if(spacing<54){const force=(54-spacing)/54;separationX+=sx/spacing*force;separationY+=sy/spacing*force;}}const moveX=steer.x+separationX*0.95,moveY=steer.y+separationY*0.95,moveLength=Math.hypot(moveX,moveY)||1;const speed=enemy.def.speed*phaseSpeed*(1+(this.floor-1)*0.012);eb.setVelocity(moveX/moveLength*speed,moveY/moveLength*speed);} else eb.setVelocity(0,0);
       const barY=enemy.sprite.y-(enemy.def.boss?43:enemy.def.elite?29:25);
       enemy.healthBg.setPosition(enemy.sprite.x,barY);
       enemy.healthFill.setPosition(enemy.sprite.x-enemy.healthBarWidth/2+1,barY);
